@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Template. Replace __HOME__ by the home directory, copy the file to
+     ~/Library/LaunchAgents and create ~/Library/Logs/tts, which launchd does
+     not do by itself. -->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.github.bborbe.tts</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>__HOME__/.local/lib/tts/tts</string>
+        <string>serve</string>
+    </array>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>KeepAlive</key>
+    <true/>
+
+    <!-- A server that cannot start, for example because of its configuration,
+         is retried every 30 seconds instead of every 10. -->
+    <key>ThrottleInterval</key>
+    <integer>30</integer>
+
+    <key>SoftResourceLimits</key>
+    <dict>
+        <key>NumberOfFiles</key>
+        <integer>4096</integer>
+    </dict>
+
+    <!-- Keeps macOS from slowing the server down while it speaks. -->
+    <key>ProcessType</key>
+    <string>Interactive</string>
+
+    <key>StandardOutPath</key>
+    <string>__HOME__/Library/Logs/tts/tts.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>__HOME__/Library/Logs/tts/tts.log</string>
+</dict>
+</plist>

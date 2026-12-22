@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = ["crates/speech", "crates/engine", "crates/server"]
+exclude = ["vendor"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "BSD-2-Clause"
+
+# Loading a model hashes a file of 128 MB and parses the vocabulary; unoptimized, that takes seconds.
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.tokenizers]
+opt-level = 3

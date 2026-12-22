@@ -1,0 +1,43 @@
+[package]
+name = "server"
+description = "Local speech server for macOS with REST, MCP and a web page"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+autobins = false
+
+[lib]
+name = "tts_server"
+
+[[bin]]
+name = "tts"
+path = "src/main.rs"
+
+[features]
+# A stand-in for the speech model, for tests and development. `main.rs` refuses to compile with it
+# in a release build.
+fake-engine = []
+
+[dependencies]
+engine = { path = "../engine" }
+speech = { path = "../speech" }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+cpal = "0.18"
+ebur128 = "0.1"
+hound = "3"
+libc = "0.2"
+log = { version = "0.4", features = ["std"] }
+parking_lot = "0.13"
+percent-encoding = "2"
+rtrb = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+yaml-rust2 = { version = "0.13", default-features = false }
+
+[dev-dependencies]
+# Switches the fake engine on for `cargo test` only.
+server = { path = ".", features = ["fake-engine"] }
+tempfile = "3"

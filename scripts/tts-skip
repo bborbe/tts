@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+#
+# Stop the speech that is playing right now; the next queued message starts immediately.
+#
+# Bind this to a global hotkey (Raycast, macOS Shortcuts, skhd) so a long
+# utterance can be skipped without waiting for an agent to be idle enough to
+# call the MCP tool.
+#
+# Usage:
+#   tts-skip                 # stop the message that is playing
+#   tts-skip --all           # stop it and drop everything queued behind it
+#   tts-skip msg_20260813_120000_001   # cancel one specific message
+#
+# The configuration is found like the server finds it (docs/spec.md, section 2):
+#   1. $TTS_CONFIG
+#   2. $XDG_CONFIG_HOME/tts/config.yaml (default ~/.config/tts/config.yaml)
+#   3. ./config.yaml
+
+set -euo pipefail
+
+resolve_config() {
+	if [ -n "${TTS_CONFIG:-}" ]; then
+		echo "${TTS_CONFIG/#\~/${HOME}}"
+		return
+	fi
+	local xdg="${XDG_CONFIG_HOME:-${HOME}/.config}/tts/config.yaml"
+	if [ -f "${xdg}" ]; then
+		echo "${xdg}"
+		return
+	fi
+	echo "./config.yaml"
+}
+
+require_key() {
+	local key="$1" config="$2" value
+	# Without quotes and without a comment behind the value.
+	value="$(sed -nE "s/^${key}:[[:space:]]*['\"]?([^'\"#[:space:]]+).*$/\1/p" "${config}" | head -1)"
+	if [ -z "${value}" ]; then
+		echo "Missing required key '${key}' in ${config}" >&2
+		exit 1
+	fi
+	echo "${value}"
+}
+
+CONFIG="$(resolve_config)"
+if [ ! -f "${CONFIG}" ]; then
+	echo "Cannot read config file ${CONFIG}" >&2
+	exit 1
+fi
+
+HOST="$(require_key host "${CONFIG}")"
+PORT="$(require_key port "${CONFIG}")"
+
+case "${HOST}" in
+# These are listen addresses, not connect addresses.
+0.0.0.0) HOST="127.0.0.1" ;;
+::) HOST="[::1]" ;;
+*:*) HOST="[${HOST}]" ;;
+esac
+
+case "${1:-}" in
+"")
+	BODY='{}'
+	;;
+--all | -a)
+	BODY='{"all":true}'
+	;;
+-h | --help)
+	sed -n '3,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+	exit 0
+	;;
+-*)
+	echo "Unknown option: $1" >&2
+	exit 1
+	;;
+*)
+	BODY="{\"message_id\":\"$1\"}"
+	;;
+esac
+
+curl -fsS -X POST "http://${HOST}:${PORT}/cancel" \
+	-H 'Content-Type: application/json' \
+	-d "${BODY}"
+echo

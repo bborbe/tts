@@ -1,0 +1,21 @@
+{
+  "tokenizer_class": "Qwen2Tokenizer",
+  "added_tokens_decoder": {
+    "80": {
+      "content": "<|im_start|>",
+      "lstrip": false,
+      "normalized": false,
+      "rstrip": false,
+      "single_word": false,
+      "special": true
+    },
+    "81": {
+      "content": "<think>",
+      "lstrip": false,
+      "normalized": false,
+      "rstrip": false,
+      "single_word": false,
+      "special": false
+    }
+  }
+}

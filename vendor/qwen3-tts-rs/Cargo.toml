@@ -1,0 +1,22 @@
+[package]
+name = "qwen3-tts-rs"
+version = "0.2.2"
+edition = "2021"
+authors = ["Michael Yuan <michael@secondstate.io>"]
+description = "Rust port of Qwen3 TTS, reduced and modified for the tts project"
+license = "Apache-2.0"
+repository = "https://github.com/juntao/qwen3_tts_rs"
+publish = false
+build = "build.rs"
+links = "mlxc"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[build-dependencies]
+cmake = "0.1"
+
+# Not part of the workspace of the tts project.
+[workspace]

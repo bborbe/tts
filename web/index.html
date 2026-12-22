@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>tts · voice control</title>
+  <style>
+    :root {
+      --bg: #111418;
+      --panel: #1a1f26;
+      --border: #2a3038;
+      --text: #e8edf2;
+      --muted: #8b95a3;
+      --accent: #4f8cff;
+      --playing: #38c172;
+      --paused: #f0b429;
+      --idle: #8b95a3;
+      --error: #e55b5b;
+      --cancelled: #a0a0a0;
+      --completed: #38c172;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+      max-width: 760px;
+      margin: 0 auto;
+    }
+    h1 { font-size: 20px; margin: 0 0 4px; }
+    .subtitle { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+    /* Transient feedback that must survive the 2s poll. Writing it into #conn
+       instead would be erased by the next poll within two seconds, so the
+       failure a click produced would never be readable. */
+    .notice { color: var(--paused); font-size: 13px; margin-left: 10px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .status-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: nowrap; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--idle); }
+    .dot.playing { background: var(--playing); }
+    .dot.paused { background: var(--paused); }
+    .dot.error { background: var(--error); }
+    .status-label { font-weight: 600; text-transform: uppercase; font-size: 12px; letter-spacing: 0.06em; }
+    /* The sender is a full session name now, and one can outrun the row. It
+       truncates rather than wrapping, and keeps the whole value in its `title`. */
+    .sender {
+      color: var(--muted); font-size: 13px; margin-left: auto;
+      min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .text { font-size: 15px; line-height: 1.45; }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 12px;
+    }
+    /* A disabled control must not look pressable. At opacity .45 the accent
+       blue still read as live, the cursor stayed default, and the click was
+       swallowed with no feedback — so pressing Pause while idle was
+       indistinguishable from a broken Pause. Reported 2026-08-29. */
+    button:disabled {
+      background: var(--border);
+      color: var(--muted);
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    button.secondary { background: var(--border); }
+    /* The control row sits at the top of the card now; the generic button rule's
+       top margin would push it off the card's padding. Zero it for row buttons. */
+    .controls { display: flex; gap: 8px; margin-bottom: 12px; }
+    .controls button { margin-top: 0; }
+    button.replay {
+      margin-top: 0;
+      margin-left: auto;
+      padding: 3px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      background: var(--border);
+      color: var(--text);
+    }
+    /* Drawn only on a row whose session resolves a pane, so its presence is
+       itself the signal that a jump is possible. */
+    button.jump {
+      margin-top: 0;
+      margin-left: auto;
+      padding: 0;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      font-size: 12px;
+      line-height: 1;
+      background: var(--border);
+      color: var(--text);
+    }
+    /* When the row also carries a Replay button the jump keeps the group right
+       and Replay sits beside it, rather than the two splitting the free space. */
+    button.jump + button.replay { margin-left: 6px; }
+    .history-item {
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+    }
+    .history-item:last-child { border-bottom: none; }
+    /* Badge, engine and Replay never shrink; only the sender gives way. A long
+       session name truncates instead of wrapping the meta row onto a second line
+       and pushing the message onto a third. */
+    .history-meta { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; font-size: 12px; color: var(--muted); flex-wrap: nowrap; }
+    .history-meta > * { flex: 0 0 auto; white-space: nowrap; }
+    .history-sender { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .badge { border-radius: 4px; padding: 1px 7px; font-size: 11px; text-transform: uppercase; font-weight: 600; }
+    .badge.queued { background: rgba(240, 180, 41, 0.15); color: var(--paused); }
+    .badge.playing { background: rgba(79, 140, 255, 0.15); color: var(--accent); }
+    .badge.completed { background: rgba(56, 193, 114, 0.15); color: var(--completed); }
+    .badge.error { background: rgba(229, 91, 91, 0.15); color: var(--error); }
+    .badge.cancelled { background: rgba(160, 160, 160, 0.15); color: var(--cancelled); }
+    .history-text { color: var(--text); }
+    .empty { color: var(--muted); font-size: 14px; }
+    /* The server fills in the values when it sends the page. */
+    .build-identity { border-top: 1px solid var(--border); padding-top: 12px; color: var(--muted); font-size: 12px; }
+    .bi-value { color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+</head>
+<body>
+  <h1>tts · voice control</h1>
+  <div class="subtitle">Local TTS server · <span id="conn">connecting…</span><span class="notice" id="notice" role="status" aria-live="polite"></span></div>
+
+  <div class="card">
+    <div class="controls">
+      <button id="toggle" disabled>Pause</button>
+      <button id="skip" class="secondary" disabled>Skip</button>
+      <button id="skip-all" class="secondary" disabled>Skip all</button>
+    </div>
+    <div class="status-row">
+      <span class="dot" id="dot"></span>
+      <span class="status-label" id="status">—</span>
+      <span class="sender" id="sender"></span>
+    </div>
+    <div class="text" id="current-text">Nothing playing</div>
+  </div>
+
+  <div class="card">
+    <h2 style="font-size:14px; margin:0 0 8px; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em;">Recent messages</h2>
+    <div id="history"><div class="empty">No messages yet.</div></div>
+  </div>
+
+  <footer class="build-identity">version <span class="bi-value">{{version}}</span> · commit <span class="bi-value">{{commit}}</span> · committed <span class="bi-value">{{committed}}</span></footer>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    // Shown wherever a message carries no sender, so an unattributed utterance is
+    // visible as such rather than silently blank.
+    const UNKNOWN_SENDER = "unknown";
+
+    async function post(path, body) {
+      const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+      if (!res.ok) {
+        $("conn").textContent = "HTTP " + res.status;
+      }
+      poll();
+    }
+
+    // Shown in its own element, not #conn: poll() rewrites #conn every 2s, so a
+    // failure written there would vanish before it could be read.
+    let noticeTimer = null;
+    function notice(text) {
+      $("notice").textContent = text;
+      if (noticeTimer) clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => { $("notice").textContent = ""; }, 6000);
+    }
+
+    async function jump(messageId) {
+      if (!messageId) return;
+      // The server resolves the pane and asks the fleet-jump server to activate
+      // it. The page never talks to the jump server directly: that call needs a
+      // shared credential, and the credential must not reach the browser.
+      try {
+        const res = await fetch("/jump/" + encodeURIComponent(messageId), { method: "POST" });
+        if (!res.ok) {
+          // 409 means no pane resolves any more — the session exited, or its
+          // pane went away since the list was rendered. Say so plainly rather
+          // than reporting a transport failure.
+          notice(res.status === 409 ? "no pane to jump to" : "jump failed: HTTP " + res.status);
+        }
+      } catch (err) {
+        notice("jump failed: " + err);
+      }
+      poll();
+    }
+
+    async function replay(m) {
+      if (!m || !m.text) return;
+      // voice/engine come from the recorded message so the replay sounds like the
+      // original. sender is prefixed rather than reused verbatim, so history stays
+      // honest about which entries were replays.
+      const body = {
+        text: m.text,
+        voice: m.voice || null,
+        engine: m.engine || null,
+        sender: m.sender ? "replay · " + m.sender : "replay",
+        // A replay is the same message heard again, not a new one. Marked so the
+        // server keeps it out of /state's recent list — otherwise replays evict the
+        // very messages being caught up on from the history window.
+        replay: true,
+      };
+      const res = await fetch("/say", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        $("conn").textContent = "replay failed: HTTP " + res.status;
+      }
+      poll();
+    }
+
+    // One icon per lifecycle state, rendered in the history list so a message
+    // is visible from /say acceptance (queued) through playback (playing) to
+    // completion (played). Map the server's status word to the user-facing label.
+    const STATE_LABEL = {
+      queued: "queued",
+      loading: "queued",
+      playing: "playing",
+      paused: "playing",
+      completed: "played",
+      error: "error",
+      cancelled: "cancelled",
+    };
+
+    function renderRow(m, replayIndex) {
+      const label = STATE_LABEL[m.status] || m.status;
+      const badge = '<span class="badge ' + (label === "played" ? "completed" : label) + '">' + label + "</span>";
+      const senderName = m.sender || UNKNOWN_SENDER;
+      // The whole name stays reachable in the title: it is truncated only when the
+      // row would otherwise wrap, and the name is the attribution this row exists for.
+      const sender = '<span class="history-sender" title="' + escapeAttr(senderName) + '"> · ' + escapeHtml(senderName) + "</span>";
+      const replay = replayIndex !== undefined
+        ? '<button class="replay" data-i="' + replayIndex + '" title="Speak this message again">Replay</button>'
+        : "";
+      // Rendered iff the server resolved a pane for this row's session. A row
+      // whose session is gone, or live with no WezTerm pane, carries no control
+      // at all — a disabled button would invite a click that cannot work.
+      const jump = m.jump_pane != null
+        ? '<button class="jump" data-id="' + escapeAttr(m.message_id) + '" title="Jump to the session that spoke this">↗</button>'
+        : "";
+      return (
+        '<div class="history-item">' +
+          '<div class="history-meta">' + badge + "<span>" + (m.engine || "") + "</span>" + sender + jump + replay +
+          "</div>" +
+          '<div class="history-text">' + escapeHtml(m.text) + "</div>" +
+        "</div>"
+      );
+    }
+
+    function render(data) {
+      const cur = data.current;
+      const held = !!data.paused;
+      const paused = cur && cur.status === "paused";
+      const playing = cur && cur.status === "playing";
+
+      // The hold is visible even at idle: Pause armed with nothing playing shows
+      // as paused here so the armed queue-wide hold is not silent.
+      const headerStatus = cur ? cur.status : (held ? "paused" : "idle");
+      $("dot").className = "dot" + (headerStatus !== "idle" ? " " + headerStatus : "");
+      $("status").textContent = headerStatus;
+      // A missing sender is rendered explicitly, never as blank: an empty string is
+      // indistinguishable from "no sender field at all", which is how the attribution
+      // gap stayed invisible after the field shipped.
+      const headerSender = cur ? (cur.sender || UNKNOWN_SENDER) : "";
+      $("sender").textContent = headerSender;
+      $("sender").title = headerSender;
+      $("current-text").textContent = cur ? cur.text : "Nothing playing";
+
+      const history = $("history");
+      const pending = data.pending || [];
+      const recent = data.recent || [];
+
+      // Pause always works — even with nothing playing it arms the queue-wide
+      // hold, and Resume clears it. Skip only makes sense mid-playback;
+      // Skip all also makes sense when messages are still waiting in the queue.
+      // Reads `pending`, so it MUST stay below that declaration: a `const` sits in
+      // the temporal dead zone until initialized, so touching it earlier throws
+      // ReferenceError inside render() — which poll() catches and reports as
+      // "offline", blanking the whole page. Observed live on the preview server.
+      $("toggle").disabled = false;
+      $("toggle").textContent = (paused || held) ? "Resume" : "Pause";
+      $("skip").disabled = !playing && !paused;
+      $("skip-all").disabled = !playing && !paused && pending.length === 0;
+      if (pending.length === 0 && recent.length === 0 && !cur) {
+        history.innerHTML = '<div class="empty">No messages yet.</div>';
+        return;
+      }
+      // Queued messages first (oldest queued on top), then the current message,
+      // then played history. Each entry carries its state badge; Replay is only
+      // meaningful on a finished (played/error/cancelled) entry.
+      const rows = pending.map((m) => renderRow(m));
+      if (cur) rows.push(renderRow(cur));
+      rows.push(...recent.map((m, i) => renderRow(m, i)));
+      history.innerHTML = rows.join("");
+      // Bound by index into the recent payload we just rendered, so the exact
+      // text / voice / engine that produced this entry is replayed — not a
+      // re-derived guess, and not whatever the defaults happen to be at replay
+      // time.
+      history.querySelectorAll("button.replay").forEach((btn) => {
+        btn.addEventListener("click", () => replay(data.recent[Number(btn.dataset.i)]));
+      });
+      // Bound by message id, not by row index: the row a jump belongs to may be
+      // in pending, current or recent, and the id is the one handle they share.
+      history.querySelectorAll("button.jump").forEach((btn) => {
+        btn.addEventListener("click", () => jump(btn.dataset.id));
+      });
+    }
+
+    function escapeHtml(s) {
+      const div = document.createElement("div");
+      div.textContent = s;
+      return div.innerHTML;
+    }
+
+    // escapeHtml goes through textContent, which does not escape quotes — safe for
+    // element text, unsafe inside an attribute value. A session name is arbitrary text.
+    function escapeAttr(s) {
+      return escapeHtml(s).replace(/"/g, "&quot;");
+    }
+
+    async function poll() {
+      try {
+        const res = await fetch("/state");
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        $("conn").textContent = "connected";
+        render(data);
+      } catch (err) {
+        $("conn").textContent = "offline — " + err.message;
+        $("dot").className = "dot";
+        $("status").textContent = "offline";
+      }
+    }
+
+    $("toggle").addEventListener("click", () => {
+      post($("toggle").textContent === "Resume" ? "/resume" : "/pause");
+    });
+    $("skip").addEventListener("click", () => post("/cancel"));
+    $("skip-all").addEventListener("click", () => post("/cancel", { all: true }));
+
+    poll();
+    setInterval(poll, 2000);
+  </script>
+</body>
+</html>

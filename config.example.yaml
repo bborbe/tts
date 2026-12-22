@@ -1,0 +1,78 @@
+# Configuration of the tts server. Copy to ~/.config/tts/config.yaml and adapt.
+#
+# Paths may start with ~. Relative paths belong to the directory of this file.
+# Unknown keys are errors. docs/spec.md, section 2, has the exact rules.
+
+# Listen address for REST, MCP and the web page.
+host: 127.0.0.1
+port: 12001
+
+# Holds history.json and output/*.wav. Created if missing.
+data_dir: ~/.local/share/tts
+
+# Required only when there is more than one engine.
+default_engine: qwen3
+
+engines:
+  qwen3:
+    # Directory of the model.
+    model: ~/models/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit
+    # A language of the model, or auto.
+    language: auto
+    # Optional; otherwise the default_voice below.
+    default_voice: serena
+    # Optional; other voices are replaced by the first one. Empty: no restriction.
+    allowed_voices: []
+    # Optional, greater than 0, at most 2.
+    temperature: 0.9
+    # Optional; the same text, voice and seed give the same audio.
+    seed: 42
+
+# Must be a voice of the default engine.
+default_voice: serena
+
+# Must be the rate of the model.
+sample_rate: 24000
+
+# Silence after opening the output device, which swallows the first sound.
+lead_silence_ms: 300
+
+# Save every completed message as a WAV file.
+save_wav: false
+
+# Remove commas, turn ; : ! ? … and dashes between words into full stops.
+simplify_punctuation: true
+
+# true: play while generating. false: generate a whole message, then play it.
+stream: true
+# Seconds of audio per generated chunk.
+streaming_interval: 0.5
+# Seconds generated before playback starts; the loudness is measured from them.
+streaming_warmup_seconds: 1.0
+
+# Release the model after so many idle seconds; 0 keeps it. Default 600.
+idle_unload_seconds: 600
+
+# Raise quiet speech. The next three keys are required when this is true.
+normalize_audio: true
+target_lufs: -18.0
+true_peak_ceiling_db: -1.0
+# Shorter messages stay as they are.
+min_duration_seconds: 0.5
+
+# 0.25 to 4.0 without a change of pitch. Default 1.0.
+speed: 1.0
+
+# Lower other applications while speech plays. Needs the helper app. Optional.
+duck:
+  # The other keys are required when this is true.
+  enabled: false
+  # Unix socket of the helper, as in helper/*.plist.
+  socket: ~/Library/Application Support/tts-mcp/duck.sock
+  # Volume of the others, 0.0 to 1.0.
+  level: 0.25
+  # 0 to 5000.
+  fade_down_ms: 150
+  fade_up_ms: 600
+  # How long to stay low after a message, 0 to 60000.
+  hold_ms: 800
