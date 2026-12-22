@@ -400,7 +400,7 @@ fn window_mask(time: i32, position: i32, window: i32) -> Result<Array> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mlx::init;
+    use crate::mlx::Session;
 
     fn close(a: &[f32], b: &[f32]) {
         assert_eq!(a.len(), b.len());
@@ -427,7 +427,7 @@ mod tests {
     #[test]
     #[ignore = "needs mlx.metallib next to the test program and --test-threads=1"]
     fn chunks_join_without_a_seam() {
-        init().expect("the kernels are missing");
+        let _session = Session::start().expect("the kernels are missing");
         let array = |data: &[f32], shape: &[i32]| Array::from_f32(data, shape).unwrap();
         let conv = Conv {
             weight: array(&[0.5, 1.0, 0.25], &[1, 3, 1]),
@@ -449,7 +449,7 @@ mod tests {
     #[test]
     #[ignore = "needs mlx.metallib next to the test program and --test-threads=1"]
     fn window_ends_at_the_query() {
-        init().expect("the kernels are missing");
+        let _session = Session::start().expect("the kernels are missing");
         let mask = |time, position| {
             let mask = window_mask(time, position, 3).unwrap();
             (mask.shape().to_vec(), mask.to_vec_u32().unwrap())

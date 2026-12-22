@@ -129,6 +129,109 @@ fn dropping_frees_the_memory() {
     }
 }
 
+/// Texts whose speech is long for the number of their tokens.
+#[test]
+#[ignore = "needs a model"]
+fn normal_speech_stays_below_the_length_limit() {
+    let engine = load();
+    let slow = Some("Speak extremely slowly, with long pauses between the words.");
+    for (language, instruct, text) in [
+        ("english", None, "PR 17 is green."),
+        ("english", slow, "Call 0171 555 0199 88 now."),
+        (
+            "english",
+            None,
+            "Open https://github.com/bborbe/tts/pull/12 and check it.",
+        ),
+        (
+            "german",
+            None,
+            "Die Donaudampfschifffahrtsgesellschaft kostet 1.234,56 Euro.",
+        ),
+        (
+            "chinese",
+            slow,
+            "你好，今天的天气非常好，我们一起去公园散步吧。",
+        ),
+    ] {
+        let mut request = request(text);
+        request.language = language;
+        request.instruct = instruct;
+        request.temperature = 0.9;
+        assert!(is_loud(&speak(&*engine, &request)), "{text}");
+    }
+}
+
+#[test]
+#[ignore = "needs a model"]
+fn endless_speech_is_cut_off() {
+    let engine = load();
+    // Without randomness, the model never ends this sentence.
+    let mut endless = request("Build is green, and the pull request is merged.");
+    endless.temperature = 0.0;
+    let mut samples = 0;
+    let outcome = engine.synthesize(&endless, &mut |chunk| {
+        samples += chunk.len();
+        ControlFlow::Continue(())
+    });
+    assert_eq!(outcome.unwrap(), Outcome::Truncated);
+    // 11 tokens: 250 + 12 * 11 frames of 80 ms.
+    assert_eq!(samples, 382 * 1920);
+}
+
+#[test]
+#[ignore = "needs a model"]
+fn huge_requests_are_errors() {
+    let engine = load();
+    let good = request("Hello.");
+    let (long, huge) = ("green ".repeat(5000), "green ".repeat(1_000_000));
+    for wrong in [
+        Request {
+            text: &long,
+            ..good
+        },
+        Request {
+            text: &huge,
+            ..good
+        },
+        Request {
+            instruct: Some(&long),
+            ..good
+        },
+    ] {
+        let start = std::time::Instant::now();
+        let result = engine.synthesize(&wrong, &mut |_| ControlFlow::Continue(()));
+        let error = result.unwrap_err().to_string();
+        assert!(error.contains("too long"), "{error}");
+        assert!(start.elapsed().as_millis() < 500);
+    }
+    // A chunk is never longer than two seconds.
+    let mut endless_chunk = request("Good morning. Three tasks are waiting for you today.");
+    endless_chunk.chunk_seconds = f32::INFINITY;
+    let outcome = engine.synthesize(&endless_chunk, &mut |chunk| {
+        assert!(chunk.len() <= 25 * 1920);
+        ControlFlow::Continue(())
+    });
+    assert_eq!(outcome.unwrap(), Outcome::Finished);
+}
+
+#[test]
+#[ignore = "needs a model"]
+fn only_one_thread_has_engines() {
+    let load_elsewhere = || {
+        let thread = std::thread::spawn(|| Qwen3Loader.load(&model_dir()).map(drop));
+        thread.join().unwrap()
+    };
+    let engine = load();
+    let second = load();
+    drop(engine);
+    let error = load_elsewhere().unwrap_err().to_string();
+    assert!(error.contains("another thread"), "{error}");
+    assert!(is_loud(&speak(&*second, &request("Still alive."))));
+    drop(second);
+    load_elsewhere().unwrap();
+}
+
 #[test]
 #[ignore = "needs a model"]
 fn speaks_with_style_and_automatic_language() {

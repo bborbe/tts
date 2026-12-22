@@ -3,8 +3,9 @@
 //! [`Qwen3Loader`] is the entry point. The model itself is in the vendored crate `qwen3-tts-rs`;
 //! this crate adds the text tokenizer, the check of the GPU kernels and the `speech` interface.
 //!
-//! MLX must not be used by two threads at the same time: load, use and drop all engines of a
-//! process on one thread. [`EngineLoader::info`] does not use MLX and works everywhere.
+//! Only one thread at a time can have engines, because MLX is not safe to use from several. Another
+//! thread gets an error from [`EngineLoader::load`] until all engines are dropped.
+//! [`EngineLoader::info`] does not use MLX and works everywhere.
 
 use qwen3_tts_rs::config::{Config, Dialect};
 use qwen3_tts_rs::{memory, End, Model, Prompt, Sampling};
@@ -19,6 +20,21 @@ use tokenizer::TextTokenizer;
 
 /// Longest utterance: 5 minutes and 27 seconds.
 const MAX_FRAMES: usize = 4096;
+
+/// Frames that every utterance may have, 20 seconds, and those that each text token adds, about
+/// one second. Sometimes the model misses its end marker and goes on with silence or babble. Normal
+/// speech stays far below, see `docs/design.md`.
+const BASE_FRAMES: usize = 250;
+const FRAMES_PER_TOKEN: usize = 12;
+
+/// The model reads one text token per frame, so it could not even read a longer text.
+const MAX_TEXT_TOKENS: usize = MAX_FRAMES;
+
+/// The style is read before the first sound. 1000 tokens are more than 4000 characters.
+const MAX_STYLE_TOKENS: usize = 1000;
+
+/// Longest chunk. Longer ones need much more memory, but not less work.
+const MAX_CHUNK_SECONDS: f32 = 2.0;
 
 /// Language name that lets the model decide.
 const AUTO: &str = "auto";
@@ -188,10 +204,15 @@ impl Engine for Qwen3Engine {
             None => getrandom::u64()
                 .map_err(|e| EngineError::Synthesis(format!("no random seed: {e}")))?,
         };
-        let text = self.tokenizer.encode(request.text)?;
+        let text = self
+            .tokenizer
+            .encode_up_to(request.text, MAX_TEXT_TOKENS, "text")?;
         let instruction = match request.instruct {
             Some(style) if !style.trim().is_empty() => {
-                self.markers.instruction(&self.tokenizer.encode(style)?)
+                let style = self
+                    .tokenizer
+                    .encode_up_to(style, MAX_STYLE_TOKENS, "style")?;
+                self.markers.instruction(&style)
             }
             _ => Vec::new(),
         };
@@ -207,10 +228,17 @@ impl Engine for Qwen3Engine {
             seed,
         };
         let chunk_frames = chunk_frames(request.chunk_seconds, self.frame_rate);
-        tracing::debug!(tokens = text.len(), seed, chunk_frames, "synthesis starts");
+        let max_frames = max_frames(text.len());
+        tracing::debug!(
+            tokens = text.len(),
+            seed,
+            chunk_frames,
+            max_frames,
+            "synthesis starts"
+        );
         let end = self
             .model
-            .synthesize(&prompt, sampling, chunk_frames, MAX_FRAMES, on_audio)
+            .synthesize(&prompt, sampling, chunk_frames, max_frames, on_audio)
             .map_err(|e| EngineError::Synthesis(e.to_string()))?;
         Ok(match end {
             End::Finished => Outcome::Finished,
@@ -222,7 +250,12 @@ impl Engine for Qwen3Engine {
 
 /// Whole frames that fit into a chunk, at least one.
 fn chunk_frames(seconds: f32, frame_rate: f32) -> usize {
-    ((seconds * frame_rate) as usize).clamp(1, MAX_FRAMES)
+    ((seconds.min(MAX_CHUNK_SECONDS) * frame_rate) as usize).max(1)
+}
+
+/// Where an utterance is cut off.
+fn max_frames(text_tokens: usize) -> usize {
+    MAX_FRAMES.min(BASE_FRAMES + FRAMES_PER_TOKEN * text_tokens)
 }
 
 #[cfg(test)]
@@ -230,12 +263,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn chunks_have_at_least_one_frame() {
+    fn chunks_have_between_one_frame_and_two_seconds() {
         assert_eq!(chunk_frames(1.0, 12.5), 12);
         assert_eq!(chunk_frames(2.0, 12.5), 25);
         assert_eq!(chunk_frames(0.01, 12.5), 1);
-        assert_eq!(chunk_frames(f32::NAN, 12.5), 1);
-        assert_eq!(chunk_frames(f32::INFINITY, 12.5), MAX_FRAMES);
+        assert_eq!(chunk_frames(-1.0, 12.5), 1);
+        assert_eq!(chunk_frames(f32::INFINITY, 12.5), 25);
+        assert_eq!(chunk_frames(f32::NAN, 12.5), 25);
+    }
+
+    #[test]
+    fn the_length_limit_follows_the_text() {
+        assert_eq!(max_frames(1), 262);
+        assert_eq!(max_frames(100), 1450);
+        assert_eq!(max_frames(320), 4090);
+        assert_eq!(max_frames(321), MAX_FRAMES);
+        assert_eq!(max_frames(MAX_TEXT_TOKENS), MAX_FRAMES);
     }
 
     #[test]

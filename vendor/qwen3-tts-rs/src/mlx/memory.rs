@@ -27,7 +27,7 @@ pub fn peak() -> usize {
 }
 
 /// Returns the cached memory to the system.
-pub fn clear_cache() {
+pub(crate) fn clear_cache() {
     set_error_handler();
     // SAFETY: takes no arguments; arrays in use are not touched.
     unsafe { ffi::mlx_clear_cache() };
