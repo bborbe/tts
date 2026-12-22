@@ -1,5 +1,8 @@
 # tts
 
+[![CI](https://github.com/bborbe/tts/actions/workflows/ci.yml/badge.svg)](https://github.com/bborbe/tts/actions/workflows/ci.yml)
+[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/bborbe/tts)
+
 A local speech server for macOS on Apple Silicon. Programs send it text over REST or MCP, and it speaks the text through the default output device, one message at a time. A small web page shows the queue and can pause, skip and replay.
 
 [docs/spec.md](docs/spec.md) defines the behaviour, [docs/design.md](docs/design.md) the structure, and [docs/decisions.md](docs/decisions.md) lists what the spec leaves open.
@@ -9,10 +12,9 @@ A local speech server for macOS on Apple Silicon. Programs send it text over RES
 Needs macOS 26 on Apple Silicon, Rust, CMake, and Xcode with the Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`). The first build downloads and compiles [MLX](https://github.com/ml-explore/mlx), which takes a few minutes.
 
 ```sh
-make build     # target/release/tts and the GPU kernels next to it
-make install   # copies both to ~/.local/lib/tts, does not start anything
-make test      # without sound, model or GPU
-make check     # formatting and clippy
+make build         # target/release/tts and the GPU kernels next to it
+make install-app   # copies both to ~/.local/lib/tts, does not start anything
+make precommit     # tests, clippy, formatting, dependency and secret scan
 make test-model MODEL=~/models/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit
 ```
 

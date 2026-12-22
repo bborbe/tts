@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  # Repeats a run that was lost to an incident on GitHub's side.
+  workflow_dispatch:
+
+jobs:
+  # Job name must stay "test" — branch protection requires that check by name.
+  test:
+    # MLX and the audio output exist only on macOS.
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Without arguments, rustup installs what rust-toolchain.toml pins.
+      - name: Set up Rust
+        run: |
+          rustup toolchain install
+          cargo --version
+
+      # MLX asks the Metal compiler for its version while it is built. Xcode does not always include it.
+      - name: Set up the Metal toolchain
+        run: |
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+          xcrun metal --version
+
+      # ~/.cargo/bin/cargo-audit and the .crates files let `make install` skip
+      # compiling the audit tool. `target` holds the compiled MLX.
+      - name: Cache cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/bin/cargo-audit
+            ~/.cargo/.crates.toml
+            ~/.cargo/.crates2.json
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'tools.env', 'vendor/**') }}
+          restore-keys: cargo-${{ runner.os }}-
+
+      # Trivy comes from a PINNED release tarball whose SHA-256 is verified
+      # before it is unpacked — not from `curl … | sudo sh` against the
+      # project's `main` branch. This step runs as root in CI, and an unpinned
+      # remote script is a supply-chain hole nothing downstream can review.
+      #
+      # Bumping TRIVY_VERSION is a deliberate one-line change; the checksum is
+      # fetched from the same release, so a corrupted asset fails the build.
+      - name: Install Trivy
+        env:
+          TRIVY_VERSION: '0.77.0'
+        run: |
+          set -euo pipefail
+          base="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"
+          # Download under the asset's own name: `shasum -c` resolves each
+          # line's digest against a file of THAT name in the working directory.
+          asset="trivy_${TRIVY_VERSION}_macOS-ARM64.tar.gz"
+          cd "${RUNNER_TEMP}"
+          curl -sfL -o "${asset}" "${base}/${asset}"
+          curl -sfL -o trivy_checksums.txt "${base}/trivy_${TRIVY_VERSION}_checksums.txt"
+          grep " ${asset}\$" trivy_checksums.txt | shasum -a 256 -c -
+          tar -xzf "${asset}" trivy
+          sudo install -m 0755 trivy /usr/local/bin/trivy
+          trivy --version
+
+      # The fresh clone has no cargo-audit: `make precommit` installs it.
+      - name: Run precommit checks
+        run: make precommit
