@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - MINOR version when you add functionality in a backwards-compatible manner, and
 - PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.2.1
 
 - fix: Wait a few seconds after the last message before the restart after an upgrade, so that its end is not clipped
 - fix: Take the example configuration and the launch agent in the README from the installed package instead of `master`
