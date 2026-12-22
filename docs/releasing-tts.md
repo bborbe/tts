@@ -1,28 +1,23 @@
 # Releasing tts
 
-`.maintainer.yaml` sets `autoRelease: true`: after a merge to `master` with bullets under `## Unreleased`, the releaser renames the section to `## vX.Y.Z`, commits and tags.
+`.maintainer.yaml` sets `autoRelease: true`: after a merge to `master` with bullets under `## Unreleased`, the releaser renames the section to `## vX.Y.Z`, commits, tags and publishes a GitHub Release with these bullets.
 
-**A tag alone never reaches Homebrew.** Publishing a GitHub Release starts `.github/workflows/release.yml`, which builds the program on macOS and attaches `tts_darwin_arm64.tar.gz` and the cask `tts.rb`. A pull request brings the cask to [`bborbe/homebrew-tap`](https://github.com/bborbe/homebrew-tap).
+The Release starts `.github/workflows/release.yml`, which builds the program on macOS and attaches `tts_darwin_arm64.tar.gz`, `checksums.txt` and the cask `tts.rb`.
 
-## Before publishing
+**A Release alone never reaches Homebrew.** That takes a pull request that brings its cask to [`bborbe/homebrew-tap`](https://github.com/bborbe/homebrew-tap). Not every Release needs one.
+
+## Before Homebrew
 
 1. `make precommit` is green on the tagged commit.
 2. If `crates/engine` or `vendor` changed since the last Release: `make test-model MODEL=DIR`.
-3. Listen to it: build the tag, start it on another port, and say a few sentences. CI cannot hear whether the speech is right.
-
-## Publish
-
-```bash
-TAG=$(git describe --tags --abbrev=0)
-gh release create "$TAG" -R bborbe/tts --verify-tag --title "$TAG" \
-  --notes "$(awk -v tag="## $TAG" '$0 == tag {f=1; next} /^## v/ {f=0} f' CHANGELOG.md)"
-```
+3. Listen to it: unpack the archive of the Release, start `tts` with a configuration for another port, and say a few sentences. CI cannot hear whether the speech is right.
 
 ## Bring it to Homebrew
 
-When the workflow is done, the Release has three assets: the archive, `checksums.txt` and `tts.rb`. In a worktree of `bborbe/homebrew-tap`:
+When the workflow is done and the Release has its three assets, in a worktree of `bborbe/homebrew-tap`:
 
 ```bash
+TAG=vX.Y.Z   # the Release to ship
 gh release download "$TAG" -R bborbe/tts -p tts.rb -D Casks --clobber
 ```
 
