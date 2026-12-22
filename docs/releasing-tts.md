@@ -28,11 +28,13 @@ gh release download "$TAG" -R bborbe/tts -p tts.rb -D Casks --clobber
 
 Commit `Casks/tts.rb` on a branch and open a pull request.
 
+Repeating the workflow builds the archive again, with another checksum. After that, `tts.rb` has to go to the tap again, or `brew install` fails.
+
 ## Check
 
 ```bash
 brew update && brew upgrade --cask bborbe/tap/tts && tts --version
-curl -s http://127.0.0.1:12000/version   # the running server; it restarts by itself when idle
+curl -s http://127.0.0.1:12000/version   # the running server (12000 is the maintainer's port); it restarts by itself when idle
 ```
 
 `tts` is unsigned in the Release. On the maintainer's Mac a local job signs `/opt/homebrew/bin/tts` after the installation.

@@ -6,19 +6,22 @@ on:
   release:
     types: [published]
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
-  goreleaser:
+  # Runs build scripts and downloads of dependencies, so it gets no right to write.
+  build:
     # MLX exists only on macOS.
     runs-on: macos-26
     timeout-minutes: 60
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
         with:
           # goreleaser needs the full history and the tags.
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Rust
         run: |
@@ -31,16 +34,38 @@ jobs:
           xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
           xcrun metal --version
 
-      - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@v6
+      - name: Build the package
+        uses: goreleaser/goreleaser-action@v7
         with:
           version: 'v2.20.1'
-          args: release --clean
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          args: release --clean --skip=publish
 
-      - name: Attach the cask
-        run: gh release upload "$TAG" dist/homebrew/Casks/tts.rb --clobber
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          if-no-files-found: error
+          path: |
+            dist/tts_darwin_arm64.tar.gz
+            dist/checksums.txt
+            dist/homebrew/Casks/tts.rb
+
+  attach:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: package
+
+      # --clobber, so that a run can be repeated.
+      - name: Attach the package to the Release
+        run: |
+          (cd package && sha256sum -c checksums.txt)
+          gh release upload "$TAG" package/tts_darwin_arm64.tar.gz package/checksums.txt \
+            package/homebrew/Casks/tts.rb --clobber --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.release.tag_name }}

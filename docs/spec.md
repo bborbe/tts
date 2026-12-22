@@ -229,7 +229,7 @@ Each tool and argument has an English description that tells a language model wh
 
 The program may be started through a symbolic link, which can lie in another directory than `mlx.metallib`. It then runs under its real path, in the same process.
 
-**Upgrade.** The server looks about once a minute at the path it was started with. If that path leads to another file than the running one, and still does at the next look, the server logs it and stops as after SIGTERM, so that launchd starts the new version. It waits with this as long as a message is unfinished or the queue hold is set. If there is no file at that path, it goes on running.
+**Upgrade.** The server looks about once a minute at the path it was started with. If that path leads to another file than the running one, and still does at the next look, the server logs it and stops as after SIGTERM, so that launchd starts the new version. It waits with this as long as a message is unfinished, has ended less than 5 seconds ago, or the queue hold is set. If there is no file at that path, it goes on running.
 
 ## 12. Deliberate differences from the previous server
 

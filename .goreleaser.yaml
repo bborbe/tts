@@ -43,13 +43,8 @@ release:
     owner: bborbe
     name: tts
 
-  # `mode` governs only the release notes, which come from CHANGELOG.md. `append` would add
-  # goreleaser's commit list on every run.
-  mode: keep-existing
-
-  # Assets are uploaded before the cask step. Without this, a run that failed there cannot be
-  # repeated (`422 already_exists`).
-  replace_existing_artifacts: true
+  # The workflow runs with --skip=publish and attaches the files itself, from a job that runs no
+  # build scripts.
 
 homebrew_casks:
   - name: tts

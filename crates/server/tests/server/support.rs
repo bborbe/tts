@@ -29,27 +29,50 @@ const PATIENCE: Duration = Duration::from_secs(30);
 
 // --- Clock ---
 
-/// Runs like the real clock and can jump ahead.
+/// Runs like the real clock, can jump ahead, and can stand still. While it stands still, a slow
+/// computer cannot let time pass that a test does not expect.
 #[derive(Clone)]
-pub struct FakeClock(Arc<(SystemClock, Mutex<Duration>)>);
+pub struct FakeClock(Arc<Mutex<FakeTime>>);
+
+struct FakeTime {
+    real: SystemClock,
+    frozen: Option<Duration>,
+    ahead: Duration,
+}
 
 impl FakeClock {
     fn new() -> Self {
-        Self(Arc::new((SystemClock::new(), Mutex::default())))
+        Self(Arc::new(Mutex::new(FakeTime {
+            real: SystemClock::new(),
+            frozen: None,
+            ahead: Duration::ZERO,
+        })))
     }
 
     pub fn advance(&self, time: Duration) {
-        *self.0 .1.lock() += time;
+        self.0.lock().ahead += time;
+    }
+
+    /// From now on, only [`Self::advance`] moves the clock.
+    pub fn freeze(&self) {
+        let mut time = self.0.lock();
+        time.frozen = Some(time.real.now());
+    }
+
+    pub fn thaw(&self) {
+        self.0.lock().frozen = None;
     }
 }
 
 impl Clock for FakeClock {
     fn now(&self) -> Duration {
-        self.0 .0.now() + *self.0 .1.lock()
+        let time = self.0.lock();
+        time.frozen.unwrap_or_else(|| time.real.now()) + time.ahead
     }
 
     fn wall(&self) -> DateTime<Local> {
-        self.0 .0.wall() + *self.0 .1.lock()
+        let time = self.0.lock();
+        time.real.wall() + time.ahead
     }
 
     fn real(&self, remaining: Duration) -> Duration {
@@ -418,6 +441,15 @@ impl TestServer {
                 self.message(id)
             );
             current == status
+        });
+    }
+
+    /// Lets time pass in small steps until the message has failed.
+    pub fn advance_until_error(&self, id: &str) {
+        eventually(&format!("{id} fails"), || {
+            self.clock.advance(Duration::from_secs(1));
+            thread::sleep(Duration::from_millis(20));
+            self.status(id) == "error"
         });
     }
 

@@ -78,7 +78,8 @@ trivy:
 	--disable-telemetry \
 	--exit-code 1 .
 
-# Does not touch launchd. Files are replaced by renaming, so a running server is not disturbed.
+# Does not touch launchd. Files are replaced by renaming. A server that runs from there finishes what
+# it has to say and then ends, so that launchd starts the new version.
 install-app: build
 	scripts/fetch-metallib.sh "$(RELEASE)" "$(INSTALL_DIR)"
 	cp "$(RELEASE)/tts" "$(INSTALL_DIR)/.tts.new"

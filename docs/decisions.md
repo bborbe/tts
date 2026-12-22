@@ -37,7 +37,7 @@ What `docs/spec.md` leaves open and how the server handles it. Numbers are secti
 - The build looks at git again when `HEAD`, the current branch, a tag, the index or the source changes. It does not notice that a repository was created around source that has been built already; after `git init`, touch `crates/server/build.rs` once.
 - A body above 2 MiB gets 413 with a `detail`.
 - `Host` and `Origin` are checked before the path, so an unknown path gives 421 or 403, too.
-- With `host: 0.0.0.0` or `::`, other computers reach the server under its IP address, but not under a name such as `mac.local`. A page can only be rebound to this computer under a name, never under an IP address. For a name, set `host` to it.
+- With `host: 0.0.0.0` or `::`, other computers reach the server under its IP address, but not under a name such as `mac.local`. A page can only be rebound to this computer under a name, never under an IP address. No setting allows a name in addition to the usual hosts. `host` allows its own value, but it is also the address the server listens on: with `host: mac.local`, the server listens only where that name points to, so clients that use 127.0.0.1 may no longer reach it, and with a name that this computer cannot resolve it does not start.
 
 ## Model (6)
 
@@ -89,5 +89,6 @@ What `docs/spec.md` leaves open and how the server handles it. Numbers are secti
 - A program that was started through a link starts itself again under its real path with `exec`, because MLX looks for its kernels next to the path of the start. The environment variable `TTS_STARTED_AS` carries the process id and the path of the link over that step and is removed right after it. It also prevents a second `exec`.
 - What counts for an upgrade is the file that a restart would start, found by device and inode, not the running file itself. During an upgrade Homebrew takes the link and the old folder away before the new ones are there. To end then would leave launchd with nothing to start.
 - A tool that signs the program after the installation replaces it by a new file under the same path. That counts as an upgrade, too, because the running program is then not the one that macOS and firewalls know. It costs one restart while nothing is spoken. Two looks have to find the same new file, so signing within a minute after an upgrade does not cause a second restart.
+- A message is `completed` when the device has taken its last sample. Bluetooth plays it noticeably later, so an upgrade waits 5 seconds after the last message. SIGTERM does not wait: it is meant to stop speech at once.
 - The queue hold postpones the restart, because it is not saved and the new process would speak.
 - A panic in one of the server's own threads ends the process with 1, so that launchd starts it again.
