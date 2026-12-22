@@ -181,6 +181,7 @@ impl Queue {
                 replay: new.replay,
                 audio_file: None,
                 error: None,
+                accepted_at: Some(self.clock.wall()),
                 completed_at: None,
             },
             spoken: new.spoken,
