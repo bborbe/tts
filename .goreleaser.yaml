@@ -1,0 +1,77 @@
+version: 2
+
+project_name: tts
+
+before:
+  hooks:
+    # The GPU kernels lie next to the program in the archive; the script checks their hash.
+    - scripts/fetch-metallib.sh dist-extra
+
+builds:
+  - id: tts
+    builder: rust
+    binary: tts
+    tool: cargo
+    command: build
+    flags:
+      - --release
+      - --locked
+      - --package=server
+    targets:
+      - aarch64-apple-darwin
+    env:
+      - TTS_VERSION={{ .Tag }}
+
+archives:
+  - id: tts
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - src: dist-extra/mlx.metallib
+        strip_parent: true
+      - LICENSE
+      - THIRD-PARTY.md
+      - third-party/*
+      - config.example.yaml
+      - launchd/*
+
+checksum:
+  name_template: "checksums.txt"
+
+release:
+  github:
+    owner: bborbe
+    name: tts
+
+  # `mode` governs only the release notes, which come from CHANGELOG.md. `append` would add
+  # goreleaser's commit list on every run.
+  mode: keep-existing
+
+  # Assets are uploaded before the cask step. Without this, a run that failed there cannot be
+  # repeated (`422 already_exists`).
+  replace_existing_artifacts: true
+
+homebrew_casks:
+  - name: tts
+    description: "Local text-to-speech server with REST, MCP and a web page"
+    homepage: "https://github.com/bborbe/tts"
+    repository:
+      owner: bborbe
+      name: homebrew-tap
+    # Only written to dist/. The workflow attaches it to the Release, and it reaches the tap by a
+    # pull request there (docs/releasing-tts.md), so this repository needs no token for the tap.
+    skip_upload: true
+    # goreleaser itself limits the cask to macOS on arm64. Homebrew rejects a second `depends_on
+    # macos`, so the version is only named here.
+    caveats: |
+      Needs macOS 26 (Tahoe) or newer on Apple Silicon.
+      The speech model is a separate download, and the launch agent is set up by hand:
+        https://github.com/bborbe/tts#readme
+    # The program is unsigned; without this, Gatekeeper refuses its first start.
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/tts"], must_succeed: false
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/mlx.metallib"], must_succeed: false
+          end

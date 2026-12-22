@@ -145,8 +145,6 @@ fn foreign_hosts_and_origins_are_refused() {
     let foreign = [("Host", "evil.example")];
     let response = request(server.address, "GET", "/mcp", &foreign, "");
     assert_eq!(response.status, 421, "before the method is looked at");
-    let response = request(server.address, "GET", "/health", &foreign, "");
-    assert_eq!(response.status, 200, "only /mcp is protected");
 }
 
 #[test]

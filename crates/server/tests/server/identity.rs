@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use build_git::{files_that_change_with_a_commit, read, Source};
+use build_git::{files_that_change_with_a_commit, read, version, Source};
 use serde_json::json;
 use tts_server::identity::CURRENT;
 
@@ -16,12 +16,12 @@ use crate::support::Setup;
 #[test]
 fn the_page_and_the_api_name_the_version() {
     let server = Setup::new().start();
-    let version = server.get("/version");
-    assert_eq!(version.status, 200);
+    let answer = server.get("/version");
+    assert_eq!(answer.status, 200);
     assert_eq!(
-        version.json(),
+        answer.json(),
         json!({
-            "version": env!("CARGO_PKG_VERSION"), "commit": CURRENT.commit,
+            "version": CURRENT.version, "commit": CURRENT.commit,
             "committed": CURRENT.committed,
         })
     );
@@ -99,6 +99,25 @@ fn a_commit_is_shown_with_its_time_and_changes() {
     assert_eq!(read(dir.path()).commit, dirty);
 }
 
+#[test]
+fn the_version_comes_from_the_release_or_the_tag() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    assert_eq!(version(root, None), None);
+    git(root, &["init", "--quiet"]);
+    commit(root, "one");
+    git(root, &["tag", "other"]);
+    assert_eq!(version(root, None), None);
+    git(root, &["tag", "v0.2.0"]);
+    assert_eq!(version(root, None).unwrap(), "0.2.0");
+    assert_eq!(version(root, Some("")).unwrap(), "0.2.0");
+    assert_eq!(version(root, Some("v0.3.0")).unwrap(), "0.3.0");
+    assert_eq!(version(root, Some("0.3.0")).unwrap(), "0.3.0");
+    commit(root, "two");
+    let later = version(root, None).unwrap();
+    assert!(later.starts_with("0.2.0-1-g"), "{later}");
+}
+
 /// The build script in a tiny project, so that cargo itself decides when it has to run.
 struct Project {
     root: PathBuf,
@@ -116,8 +135,9 @@ impl Project {
         fs::write(server.join("Cargo.toml"), manifest).unwrap();
         fs::write(root.join("Cargo.lock"), "").unwrap();
         fs::write(root.join(".gitignore"), "target\n").unwrap();
-        let main =
-            "fn main() { print!(\"{} {}\", env!(\"TTS_COMMIT\"), env!(\"TTS_COMMITTED\")); }";
+        let names = ["TTS_BUILD_VERSION", "TTS_COMMIT", "TTS_COMMITTED"];
+        let values = names.map(|name| format!("env!(\"{name}\")")).join(", ");
+        let main = format!("fn main() {{ print!(\"{{}} {{}} {{}}\", {values}); }}");
         fs::write(server.join("src/main.rs"), main).unwrap();
         for name in ["build.rs", "build_git.rs"] {
             let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(name);
@@ -130,6 +150,7 @@ impl Project {
             .args([command, "--offline"])
             .current_dir(self.root.join("crates/server"))
             .env("CARGO_TARGET_DIR", self.root.join("target"))
+            .env_remove("TTS_VERSION")
             .output()
             .unwrap();
         let text = |bytes: Vec<u8>| String::from_utf8(bytes).unwrap();
@@ -141,7 +162,9 @@ impl Project {
     /// Builds twice: the first build must notice the last change, the second has nothing to do.
     fn check(&self) {
         let source = read(&self.root);
-        let expected = format!("{} {}", source.commit, source.committed);
+        // The version in the manifest is the default of cargo.
+        let version = version(&self.root, None).unwrap_or("0.0.0".into());
+        let expected = format!("{version} {} {}", source.commit, source.committed);
         assert_eq!(self.cargo("run").0, expected);
         let log = self.cargo("build").1;
         assert!(!log.contains("Compiling"), "{log}");
@@ -170,6 +193,9 @@ fn cargo_repeats_the_build_only_after_a_change() {
     git(&main.root, &["reset", "--quiet", "--soft", "HEAD~"]);
     main.check();
     git(&main.root, &["reset", "--quiet", "--hard"]);
+    main.check();
+
+    git(&main.root, &["tag", "v1.2.3"]);
     main.check();
 
     // In a linked worktree, `.git` is a file.

@@ -76,6 +76,10 @@ pub struct Affected {
 #[derive(Debug, PartialEq, Eq)]
 pub struct UnknownMessage(pub String);
 
+/// The server is about to end.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Stopping;
+
 /// What `GET /state` shows.
 pub struct Snapshot {
     pub current: Option<Message>,
@@ -152,8 +156,12 @@ impl Queue {
     // --- Requests ---
 
     /// Adds a message and returns its id and the number of unfinished messages ahead of it.
-    pub fn accept(&self, new: NewMessage) -> (String, usize) {
+    /// After the shutdown has begun, nobody would speak the message.
+    pub fn accept(&self, new: NewMessage) -> Result<(String, usize), Stopping> {
         let mut state = self.lock();
+        if state.shutdown {
+            return Err(Stopping);
+        }
         let position = state.unfinished();
         let id = self.new_id(&mut state);
         state.messages.push(Entry {
@@ -174,7 +182,7 @@ impl Queue {
             spoken: new.spoken,
         });
         self.messages_changed(&mut state);
-        (id, position)
+        Ok((id, position))
     }
 
     pub fn cancel(&self, target: &Target) -> Result<Affected, UnknownMessage> {
@@ -281,6 +289,17 @@ impl Queue {
         }
         state.shutdown = true;
         self.messages_changed(&mut state);
+    }
+
+    /// Shuts down if no message is unfinished. A queue hold counts as unfinished business, because
+    /// it would be forgotten.
+    pub fn shut_down_if_idle(&self) -> bool {
+        let mut state = self.lock();
+        if state.unfinished() == 0 && !state.hold {
+            state.shutdown = true;
+            self.messages_changed(&mut state);
+        }
+        state.shutdown
     }
 
     // --- Worker ---

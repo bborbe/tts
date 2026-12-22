@@ -79,7 +79,9 @@ JSON in and out. Unknown request fields are ignored. Unknown paths and wrong met
 
 `{"message_id", "status", "text", "audio_file", "error", "engine", "sender", "voice", "session_id", "jump_pane"}`. All keys are always present; unknown values are `null`. `audio_file` is an absolute path. `jump_pane` is a string with the pane id, for example `"24"`. It is only resolved by `GET /state`; elsewhere it is `null`.
 
-Every `POST` with an `Origin` header that is not `127.0.0.1`, `localhost` or `[::1]` (any port), or that is `null`, gets 403 `Invalid Origin header`, so that a foreign web page cannot make the server speak. Requests without the header (scripts, `curl`) are not affected.
+Every request, to any path, needs a known `Host`: `127.0.0.1`, `localhost`, `[::1]` or the configured `host`, each with any port. If `host` is `0.0.0.0` or `::`, every IP address is known, too, but no other name. Anything else gets 421 `Invalid Host header`, so that a foreign web page cannot read messages by pointing its own name to this computer.
+
+Every `POST` with an `Origin` header that is neither `127.0.0.1`, `localhost` or `[::1]` (any port) nor equal to `Host`, or that is `null`, gets 403 `Invalid Origin header`, so that a foreign web page cannot make the server speak. Requests without the header (scripts, `curl`) are not affected.
 
 ### 5.1 `GET /`
 
@@ -139,7 +141,9 @@ Resolves the pane again, then activates it (section 9). 200 `{"message_id", "pan
 
 ### 5.11 `GET /version`
 
-`{"version", "commit", "committed"}`, fixed when the program is built: the version of the package, the first 12 characters of the git commit, and the time of that commit in UTC as RFC 3339. `-dirty` is appended to the commit if tracked files were changed. Without a git repository, `commit` and `committed` are `unknown`.
+`{"version", "commit", "committed"}`, fixed when the program is built: the version, the first 12 characters of the git commit, and the time of that commit in UTC as RFC 3339. `-dirty` is appended to the commit if tracked files were changed. Without a git repository, `commit` and `committed` are `unknown`.
+
+The version is the first of these that exists, without a leading `v`: the environment variable `TTS_VERSION` at build time, the result of `git describe --tags --match 'v*'`, the version of the package.
 
 ## 6. Model lifecycle
 
@@ -158,7 +162,7 @@ If generation falls behind, playback waits in silence and continues; no audio is
 - One output stream stays open across messages. Opening it writes `lead_silence_ms` of silence first, because the system swallows the start of a freshly opened stream. This silence is never added per message and never appears in a WAV file.
 - Any device rate and channel count works; pitch and duration stay correct.
 - The server follows the system's default output device **without restarting**. A change counts after it has been stable for 2 seconds; then the stream is reopened. A message in progress continues on the new device, with at most the already buffered audio lost.
-- If the device fails or none exists, the server retries every second. After 10 seconds without a device, the current message ends as `error` and the next is tried.
+- If the device fails or none exists, the server retries every second. A device that can be opened but does not play counts as none. After 10 seconds without a device, the current message ends as `error` and the next is tried.
 
 ### 7.3 Loudness
 
@@ -205,7 +209,7 @@ Claude Code keeps one JSON file per running session in `~/.claude/sessions/`, wi
 
 Streamable HTTP at `/mcp`, server name `tts`. The server keeps no per-client state: requests work with a missing, unknown or old session id, so clients survive a server restart. `GET /mcp` answers 405.
 
-Requests to `/mcp` whose `Host` is not `127.0.0.1`, `localhost` or `[::1]` (any port) get 421 `Invalid Host header`. An `Origin` header, if present, must also be one of these hosts; otherwise 403.
+The rules for `Host` and `Origin` are those of section 5. For `/mcp`, `Origin` is checked with every method.
 
 | Tool | Arguments | Same as |
 |---|---|---|
@@ -221,7 +225,11 @@ Each tool and argument has an English description that tells a language model wh
 
 ## 11. Process
 
-`tts serve` runs the server; `tts check-config` validates the configuration and exits; `tts --version` prints the version, the commit and the commit time (5.11), and `tts serve` logs them in its first line. Logs go to stderr with a timestamp and a level; message text is logged only at debug level. SIGTERM and SIGINT stop speech, write the history, send `unduck` and exit 0 within 3 seconds.
+`tts serve` runs the server; `tts check-config` validates the configuration and exits; `tts --version` prints the version, the commit and the commit time (5.11), and `tts serve` logs them in its first line. Logs go to stderr with a timestamp and a level; message text is logged only at debug level. SIGTERM and SIGINT stop speech, write the history, send `unduck` and exit 0 within 3 seconds. A `say` that arrives after the stop has begun gets 503 `The server is stopping`.
+
+The program may be started through a symbolic link, which can lie in another directory than `mlx.metallib`. It then runs under its real path, in the same process.
+
+**Upgrade.** The server looks about once a minute at the path it was started with. If that path leads to another file than the running one, and still does at the next look, the server logs it and stops as after SIGTERM, so that launchd starts the new version. It waits with this as long as a message is unfinished or the queue hold is set. If there is no file at that path, it goes on running.
 
 ## 12. Deliberate differences from the previous server
 
@@ -229,4 +237,4 @@ Each tool and argument has an English description that tells a language model wh
 2. A device change reopens the stream instead of restarting the process, so clients stay connected.
 3. MCP sessions survive a restart.
 4. Own configuration file and data directory; relative paths resolve against the configuration file; `audio_file` is absolute.
-5. No interactive chat client, no model downloader, no generated API documentation pages.
+5. No interactive chat client, no model downloader, no generated API documentation pages. The key `models_dir`, which only the downloader used, is gone.

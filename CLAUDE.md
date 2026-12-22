@@ -23,6 +23,9 @@ Behaviour is defined in `docs/spec.md`. Change it first, then the code. `docs/de
 - **MLX is used from one thread only**, the worker in `crates/server/src/worker.rs`: load, synthesize and drop.
 - **`mlx.metallib` comes from the official MLX release, never from a local build.** Kernels compiled with Xcode 27.3 made the model babble. `scripts/fetch-metallib.sh` and `crates/engine/src/metallib.rs` check the same hash; it has to fit the MLX version in `vendor/qwen3-tts-rs/cmake/CMakeLists.txt`.
 - **The process ends with `_exit`** (`crates/server/src/main.rs`), because MLX's destructors must not run while the worker is busy.
+- **The program runs under its real path.** `Program::resolve` (`crates/server/src/program.rs`) has to stay the first call in `main`: Homebrew starts `tts` through a link, and MLX looks for `mlx.metallib` next to the path of the start.
+- **The server ends by itself after an upgrade**, when it is idle and a restart would start another file. Every new kind of pending work has to be known to `Queue::shut_down_if_idle`.
+- **`TTS_VERSION` at build time sets the version of a release.** The version in `Cargo.toml` is only the last resort and is not raised.
 - **The bundle id and socket path of `helper` still say `tts-mcp`.** macOS ties the audio permission to them.
 - **The jump token never appears in a log, an error or a response.**
 - **No message text above log level `debug`.**

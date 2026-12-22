@@ -149,16 +149,22 @@ impl Player {
         TICK
     }
 
-    /// The rate of the stream if it is open and its lead silence is over. Fails the message if there
-    /// has been no device for too long.
+    /// The rate of the stream if it plays and its lead silence is over. Fails the message if that has
+    /// not been so for too long. A device that opens but does not play is as good as none.
     fn device_rate(&mut self, id: &str) -> Option<u32> {
-        if self.output.ensure_open() {
+        let is_open = self.output.ensure_open();
+        if let Some(rate) = self.output.ready_rate() {
             self.no_device_since = None;
-            return self.output.ready_rate();
+            return Some(rate);
         }
+        let patience = if is_open {
+            DEVICE_PATIENCE + self.output.lead_silence()
+        } else {
+            DEVICE_PATIENCE
+        };
         let now = self.clock.now();
         let since = *self.no_device_since.get_or_insert(now);
-        if now - since >= DEVICE_PATIENCE {
+        if now - since >= patience {
             self.no_device_since = None;
             let seconds = DEVICE_PATIENCE.as_secs();
             let reason = format!("no audio output device for {seconds} seconds");

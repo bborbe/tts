@@ -8,6 +8,18 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - MINOR version when you add functionality in a backwards-compatible manner, and
 - PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: Start through a symbolic link, as Homebrew installs the program
+- feat: Stop when idle after an upgrade, so that launchd starts the new version; a message that arrives while the server stops gets 503
+- feat: Take the version from `TTS_VERSION` or the git tag instead of the package
+- feat: Launch agent for the Homebrew installation, with a `PATH` that finds WezTerm
+- fix: Check the `Host` header on every path, not only `/mcp`, so that a rebound web page cannot read messages
+- fix: Treat an audio device that opens but does not play as missing, and open a failing one at most once per second
+- fix: Read a long run of dashes in linear time
+- fix: Escape and shorten request values in the log
+- feat: Release build for Homebrew: archive with program, GPU kernels and licenses, and the cask
+
 ## v0.1.0
 
 - feat: Add the local speech server for macOS — Qwen3-TTS on Apple MLX, REST and MCP, message queue with pause, resume, skip and cancel, loudness normalization, lowering of other applications, web page with version row

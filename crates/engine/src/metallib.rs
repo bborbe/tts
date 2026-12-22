@@ -35,7 +35,7 @@ fn expected_path() -> Result<PathBuf, String> {
 }
 
 fn check_file(path: &Path, sha256: &str) -> Result<(), String> {
-    let hint = "run scripts/fetch-metallib.sh with the directory of the program";
+    let hint = "reinstall tts, or run scripts/fetch-metallib.sh with the directory of the program";
     let actual = hash(path).map_err(|e| format!("GPU kernels {}: {e}; {hint}", path.display()))?;
     if actual != sha256 {
         return Err(format!(

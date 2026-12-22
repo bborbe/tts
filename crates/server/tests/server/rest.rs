@@ -212,7 +212,8 @@ fn voices_that_are_not_allowed_are_replaced() {
     for (requested, used) in [
         (json!("aiden"), "aiden"),
         (json!("serena"), "ryan"),
-        (json!("nobody-xyz"), "ryan"),
+        (json!("nobody-xyz\n2026 ERROR forged"), "ryan"),
+        (json!("x".repeat(5_000)), "ryan"),
         // The default voice is not in the list either.
         (Value::Null, "ryan"),
     ] {
@@ -222,6 +223,10 @@ fn voices_that_are_not_allowed_are_replaced() {
     let logged = log_lines("nobody-xyz");
     assert_eq!(logged.len(), 1);
     assert_eq!(logged[0].0, log::Level::Error);
+    assert!(logged[0].1.contains(r"nobody-xyz\n2026"), "{}", logged[0].1);
+    let long = log_lines(&"x".repeat(50));
+    assert_eq!(long.len(), 1);
+    assert!(long[0].1.len() < 200);
 }
 
 #[test]
@@ -344,4 +349,38 @@ fn posts_from_foreign_pages_are_refused() {
     let foreign = [("Origin", "https://evil.example")];
     let response = request(server.address, "GET", "/state", &foreign, "");
     assert_eq!(response.status, 200, "reading is not affected");
+}
+
+#[test]
+fn a_foreign_host_can_read_nothing() {
+    let server = Setup::new().start();
+    let id = server.say("private");
+    let port = server.address.port();
+    for path in ["/", "/state", "/voices", "/version", "/health", "/nothing"]
+        .map(String::from)
+        .into_iter()
+        .chain([format!("/status/{id}")])
+    {
+        let answer = |host: &str| {
+            let host = format!("{host}:{port}");
+            request(server.address, "GET", &path, &[("Host", &host)], "")
+        };
+        let refused = answer("evil.example");
+        assert_eq!(refused.status, 421, "{path}");
+        assert_eq!(refused.body, r#"{"detail":"Invalid Host header"}"#);
+        assert_ne!(answer("localhost").status, 421, "{path}");
+    }
+}
+
+#[test]
+fn on_all_addresses_the_page_works_under_an_ip_address_only() {
+    let server = Setup::new().set("host", "0.0.0.0").start();
+    let post = |host: &str, origin: &str| {
+        let headers = [("Host", host), ("Origin", origin)];
+        request(server.address, "POST", "/pause", &headers, "").status
+    };
+    assert_eq!(post("192.168.1.5:12000", "http://192.168.1.5:12000"), 200);
+    assert_eq!(post("192.168.1.5:12000", "http://6.6.6.6:12000"), 403);
+    assert_eq!(post("127.0.0.1", "http://6.6.6.6"), 403);
+    assert_eq!(post("mac.local:12000", "http://mac.local:12000"), 421);
 }

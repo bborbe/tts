@@ -8,7 +8,7 @@ use std::thread;
 use std::time::Duration;
 
 use serde_json::{json, Value};
-use tts_server::fake::{Breakdown, FakeAudio, Script, RATE};
+use tts_server::fake::{Breakdown, Defect, FakeAudio, Script, RATE};
 use tts_server::loudness;
 
 use crate::support::{eventually, log_lines, pattern, Setup, TestServer};
@@ -484,6 +484,47 @@ fn replaces_a_stream_that_has_stalled() {
     server.wait_for(&id, "completed");
     assert_eq!(server.audio.recordings().len(), 2);
     assert!(server.sound() == pattern("speech", 5.0).samples());
+}
+
+#[test]
+fn a_device_that_opens_but_does_not_play_counts_as_none() {
+    for defect in [Defect::Silent, Defect::Failing] {
+        let (setup, helper) = Setup::new().text("long", 60.0).ducking(0);
+        let server = setup.start();
+        let first = server.say("long");
+        let second = server.say("next");
+        wait_for_sound(&server, 2_000);
+        server.audio.set_defect("first", Some(defect));
+        server.audio.recordings()[0].stall();
+        eventually("the stream is opened again", || {
+            server.audio.recordings().len() > 1
+        });
+        thread::sleep(Duration::from_millis(50));
+        server.clock.advance(Duration::from_secs(9));
+        thread::sleep(Duration::from_millis(50));
+        assert_eq!(server.status(&first), "playing");
+        server.clock.advance(Duration::from_secs(2));
+        server.wait_for(&first, "error");
+        helper.wait_for(&["duck", "unduck"]);
+
+        server.audio.set_defect("first", None);
+        server.wait_for(&second, "completed");
+    }
+}
+
+#[test]
+fn a_failing_stream_is_not_reopened_all_the_time() {
+    let server = Setup::new().start();
+    server.audio.add_device("flapping", RATE, 1);
+    server.audio.set_defect("flapping", Some(Defect::Failing));
+    server.audio.set_default(Some("flapping"));
+    server.say("a");
+    thread::sleep(Duration::from_millis(1_500));
+    let attempts = server.audio.recordings().len();
+    assert!((1..=2).contains(&attempts), "{attempts} attempts");
+    let lines = log_lines("output flapping");
+    let loud = lines.iter().filter(|(l, _)| *l < log::Level::Debug);
+    assert_eq!(loud.count(), 2, "{lines:?}");
 }
 
 #[test]

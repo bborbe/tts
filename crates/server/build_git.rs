@@ -33,13 +33,24 @@ fn find(root: &Path) -> Option<Source> {
     Some(Source { commit, committed })
 }
 
+/// Without the `v` of the tag: the given release, else what `git describe` says.
+pub fn version(root: &Path, release: Option<&str>) -> Option<String> {
+    let described = || {
+        check_top(root)?;
+        git(root, &["describe", "--tags", "--match", "v*"])
+    };
+    let release = release.map(str::trim).filter(|r| !r.is_empty());
+    let name = release.map(str::to_owned).or_else(described)?;
+    Some(name.strip_prefix('v').unwrap_or(&name).to_owned())
+}
+
 /// Files of git, also for a linked worktree, whose `.git` is a file that points elsewhere.
 pub fn files_that_change_with_a_commit(root: &Path) -> Vec<PathBuf> {
     if check_top(root).is_none() {
         return Vec::new();
     }
     let mut names = vec!["HEAD".to_owned(), "index".into(), "logs/HEAD".into()];
-    names.push("packed-refs".into());
+    names.extend(["packed-refs".into(), "refs/tags".into()]);
     names.extend(git(root, &["symbolic-ref", "--quiet", "HEAD"]));
     names
         .iter()

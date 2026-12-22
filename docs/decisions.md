@@ -33,10 +33,11 @@ What `docs/spec.md` leaves open and how the server handles it. Numbers are secti
 - `default_voice` in `/voices` is the voice a message gets without `voice`: the engine's own default if it has one, otherwise the top-level one.
 - `supports_instruct` is always `true`, since the engine interface has no information about it.
 - `jump_pane` and `pane` are strings such as `"24"`, although `wezterm` lists numbers, because the previous server sent strings.
-- The commit is read from git only if the source directory is the top of the repository. A source archive unpacked inside of another repository shows `unknown`.
-- The build looks at git again when `HEAD`, the current branch, the index or the source changes. It does not notice that a repository was created around source that has been built already; after `git init`, touch `crates/server/build.rs` once.
+- The version and the commit are read from git only if the source directory is the top of the repository. A source archive unpacked inside of another repository shows `unknown`.
+- The build looks at git again when `HEAD`, the current branch, a tag, the index or the source changes. It does not notice that a repository was created around source that has been built already; after `git init`, touch `crates/server/build.rs` once.
 - A body above 2 MiB gets 413 with a `detail`.
-- The `Origin` of a `POST` is checked before the path, so an unknown path gives 403 to a foreign page, too. The web page works only when it is opened under `127.0.0.1`, `localhost` or `[::1]`; under any other name its buttons get 403.
+- `Host` and `Origin` are checked before the path, so an unknown path gives 421 or 403, too.
+- With `host: 0.0.0.0` or `::`, other computers reach the server under its IP address, but not under a name such as `mac.local`. A page can only be rebound to this computer under a name, never under an IP address. For a name, set `host` to it.
 
 ## Model (6)
 
@@ -54,9 +55,11 @@ What `docs/spec.md` leaves open and how the server handles it. Numbers are secti
 - The limiter for streaming works 0.2 dB below the ceiling, because true-peak meters differ slightly.
 - After a change of device, a message continues at the last sample the old device got, so nothing is lost.
 - If the audio callback does not run for 3 seconds, for example after the computer slept, the stream is reopened.
-- The 10 seconds without a device count per message, from the moment it needs the device. They do not run during a pause.
+- A failed or stalled stream is opened again at most once per second. Only the first of several failures in a row is logged above level `debug`.
+- The 10 seconds without a device count per message, from the moment it needs the device. They end when the lead silence of a stream has been played, not when it is opened. They do not run during a pause.
 - An error of the engine in the middle of a message stops its sound at once.
 - A message for which the model generates no sound ends as `error`.
+- WAV files are never deleted, although their messages are forgotten after 24 hours.
 - A message that reaches the length limit is played and `completed`; the log has a warning.
 
 ## Ducking (8)
@@ -81,5 +84,10 @@ What `docs/spec.md` leaves open and how the server handles it. Numbers are secti
 ## Process (11)
 
 - `RUST_LOG` sets the log level: `error`, `warn`, `info` (default), `debug` or `trace`.
+- Values from requests are escaped and cut to 60 characters in the log.
 - A wrong command line exits with 1, like a wrong configuration.
+- A program that was started through a link starts itself again under its real path with `exec`, because MLX looks for its kernels next to the path of the start. The environment variable `TTS_STARTED_AS` carries the process id and the path of the link over that step and is removed right after it. It also prevents a second `exec`.
+- What counts for an upgrade is the file that a restart would start, found by device and inode, not the running file itself. During an upgrade Homebrew takes the link and the old folder away before the new ones are there. To end then would leave launchd with nothing to start.
+- A tool that signs the program after the installation replaces it by a new file under the same path. That counts as an upgrade, too, because the running program is then not the one that macOS and firewalls know. It costs one restart while nothing is spoken. Two looks have to find the same new file, so signing within a minute after an upgrade does not cause a second restart.
+- The queue hold postpones the restart, because it is not saved and the new process would speak.
 - A panic in one of the server's own threads ends the process with 1, so that launchd starts it again.

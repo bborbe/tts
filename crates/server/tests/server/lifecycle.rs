@@ -139,3 +139,26 @@ fn a_stuck_engine_does_not_delay_the_shutdown() {
     assert_eq!(message["id"], id.as_str());
     assert_eq!(message["status"], "cancelled");
 }
+
+#[test]
+fn a_stop_for_an_upgrade_loses_no_message() {
+    let server = Setup::new().text("long", 30.0).start();
+    let first = server.say("long");
+    let second = server.say("a");
+    server.wait_for(&first, "playing");
+    assert!(!server.begin_stop_if_idle());
+    server.post("/pause", &json!({}));
+    server.post("/cancel", &json!({}));
+    assert!(!server.begin_stop_if_idle(), "one message waits");
+    server.post("/cancel", &json!({ "all": true }));
+    assert!(!server.begin_stop_if_idle(), "the hold would be lost");
+    server.post("/resume", &json!({}));
+    assert_eq!(server.status(&second), "cancelled");
+    let third = server.say("a");
+    server.wait_for(&third, "completed");
+
+    assert!(server.begin_stop_if_idle());
+    let response = server.post("/say", &json!({ "text": "too late" }));
+    assert_eq!(response.status, 503);
+    assert_eq!(response.detail(), "The server is stopping");
+}
