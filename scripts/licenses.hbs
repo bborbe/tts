@@ -1,0 +1,23 @@
+Licenses of the Rust crates in tts
+==================================
+
+{{#each overview}}
+{{{name}}}: {{count}}
+{{/each}}
+
+{{#each licenses}}
+--------------------------------------------------------------------------------
+{{{name}}}
+
+{{#each used_by}}
+- {{{crate.name}}} {{{crate.version}}}{{#if crate.repository}}, {{{crate.repository}}}{{/if}}{{#each crate.authors}}, {{{this}}}{{/each}}
+{{/each}}
+{{#unless source_path}}
+
+No license text was found in these crates, so this is the standard one. The copyright holders are
+the authors named above or in the repository.
+{{/unless}}
+
+{{{text}}}
+
+{{/each}}

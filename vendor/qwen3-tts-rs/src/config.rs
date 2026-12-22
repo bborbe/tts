@@ -91,6 +91,7 @@ pub struct PredictorConfig {
 #[derive(Debug, Clone, Deserialize)]
 #[allow(missing_docs)]
 pub struct TransformerConfig {
+    pub hidden_size: i32,
     pub num_hidden_layers: usize,
     pub num_attention_heads: i32,
     pub num_key_value_heads: i32,
@@ -198,6 +199,14 @@ impl ModelConfig {
         let predictor = &talker.code_predictor_config;
         talker.transformer.check()?;
         predictor.transformer.check()?;
+        // Only models whose transformers differ in width have the projection between them.
+        if talker.transformer.hidden_size == predictor.transformer.hidden_size {
+            return Err(format!(
+                "models with a hidden_size of {} in both transformers, such as those with 0.6B \
+                 parameters, are not supported",
+                predictor.transformer.hidden_size
+            ));
+        }
         if talker.codec_eos_token_id >= talker.vocab_size
             || predictor.vocab_size > talker.vocab_size
         {

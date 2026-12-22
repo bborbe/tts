@@ -11,7 +11,7 @@ Every changed file says so in its header. In short:
 - Text is spread over the audio frames as in the reference implementation, with automatic language and dialects.
 - Sampling: correct top-k threshold, repetition penalty once per code, blocked control codes, seeded.
 - Activation functions as in the reference: SiLU in the text projection, exact GELU in the speech decoder.
-- MLX errors are returned instead of ending the process.
+- Errors of MLX calls are returned instead of ending the process. An error while the GPU executes the work (out of memory, timeout) still aborts the process: MLX throws it in Metal's completion handler, where it cannot be caught.
 - MLX is built without its GPU kernels, see `cmake/CMakeLists.txt`.
 
 `mlx-c` is an unmodified copy of [ml-explore/mlx-c](https://github.com/ml-explore/mlx-c) at `a1290d2` without its examples.

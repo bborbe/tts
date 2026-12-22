@@ -7,6 +7,7 @@ exclude = ["vendor"]
 version = "0.1.0"
 edition = "2021"
 license = "BSD-2-Clause"
+publish = false
 
 # Loading a model hashes a file of 128 MB and parses the vocabulary; unoptimized, that takes seconds.
 [profile.dev.package.sha2]

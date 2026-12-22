@@ -4,6 +4,7 @@ description = "Local speech server for macOS with REST, MCP and a web page"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 autobins = false
 
 [lib]

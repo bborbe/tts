@@ -314,7 +314,7 @@ mod tests {
 
     fn config() -> ModelConfig {
         let transformer = serde_json::json!({
-            "num_hidden_layers": 1, "num_attention_heads": 1, "num_key_value_heads": 1,
+            "hidden_size": 2, "num_hidden_layers": 1, "num_attention_heads": 1, "num_key_value_heads": 1,
             "head_dim": 2, "rms_norm_eps": 1e-6, "rope_theta": 1e6, "hidden_act": "silu",
             "attention_bias": false, "rope_scaling": null,
         });
