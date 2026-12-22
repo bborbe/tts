@@ -225,8 +225,18 @@ struct AudioState {
     speed: f64,
 }
 
+/// What is wrong with a device that can still be opened.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Defect {
+    /// It never asks for sound.
+    Silent,
+    /// Every stream fails at once.
+    Failing,
+}
+
 #[derive(Clone)]
 struct FakeDevice {
+    defect: Option<Defect>,
     rate: u32,
     channels: usize,
     alive: Arc<AtomicBool>,
@@ -294,6 +304,7 @@ impl FakeAudio {
 
     pub fn add_device(&self, name: &str, rate: u32, channels: usize) {
         let device = FakeDevice {
+            defect: None,
             rate,
             channels,
             alive: Arc::new(AtomicBool::new(true)),
@@ -303,6 +314,13 @@ impl FakeAudio {
 
     pub fn set_default(&self, name: Option<&str>) {
         *self.0.default.lock() = name.map(Into::into);
+    }
+
+    /// Counts for streams that are opened from now on.
+    pub fn set_defect(&self, name: &str, defect: Option<Defect>) {
+        if let Some(device) = self.0.devices.lock().get_mut(name) {
+            device.defect = defect;
+        }
     }
 
     /// Unplugs a device.
@@ -334,7 +352,7 @@ impl AudioBackend for FakeAudio {
             device: name.clone(),
             rate: device.rate,
             samples: Mutex::default(),
-            stalled: AtomicBool::new(false),
+            stalled: AtomicBool::new(device.defect == Some(Defect::Silent)),
         });
         self.0.recordings.lock().push(Arc::clone(&recording));
 
@@ -359,6 +377,7 @@ impl AudioBackend for FakeAudio {
         });
         Ok(Box::new(FakeStream {
             rate: device.rate,
+            is_failing: device.defect == Some(Defect::Failing),
             alive: device.alive,
             closed,
             callback: Some(callback),
@@ -367,6 +386,7 @@ impl AudioBackend for FakeAudio {
 }
 
 struct FakeStream {
+    is_failing: bool,
     rate: u32,
     alive: Arc<AtomicBool>,
     closed: Arc<AtomicBool>,
@@ -379,7 +399,7 @@ impl AudioStream for FakeStream {
     }
 
     fn has_failed(&self) -> bool {
-        !self.alive.load(Ordering::SeqCst)
+        self.is_failing || !self.alive.load(Ordering::SeqCst)
     }
 }
 

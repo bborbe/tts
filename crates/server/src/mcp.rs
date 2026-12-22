@@ -1,10 +1,11 @@
 //! MCP over streamable HTTP, without sessions and without server-sent events: every request gets one
 //! JSON answer, so a client does not notice a restart of the server.
 
-use axum::http::{header, HeaderMap};
+use axum::http::HeaderMap;
 use serde_json::{json, Value};
 
-use crate::api::{require_texts, Api, ApiError, ApiResult};
+use crate::api::{require_texts, shorten, Api, ApiResult};
+use crate::identity::CURRENT;
 
 /// Protocol versions this server can speak, newest first.
 const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -22,37 +23,6 @@ pub enum Reply {
         status: u16,
         body: Value,
     },
-}
-
-/// Protects against web pages that reach the server through DNS rebinding.
-pub fn check_host(headers: &HeaderMap) -> Result<(), ApiError> {
-    let host = headers.get(header::HOST).and_then(|h| h.to_str().ok());
-    if !host.is_some_and(is_local) {
-        return Err(ApiError::new(421, "Invalid Host header"));
-    }
-    Ok(())
-}
-
-/// Keeps foreign web pages from controlling the server. Only browsers send this header.
-pub fn check_origin(headers: &HeaderMap) -> Result<(), ApiError> {
-    if let Some(origin) = headers.get(header::ORIGIN) {
-        let parts = origin.to_str().ok().and_then(|o| o.split_once("://"));
-        if !parts.is_some_and(|(_, host)| is_local(host)) {
-            return Err(ApiError::new(403, "Invalid Origin header"));
-        }
-    }
-    Ok(())
-}
-
-/// `host` or `host:port` of this machine.
-fn is_local(authority: &str) -> bool {
-    let authority = authority.to_ascii_lowercase();
-    ["127.0.0.1", "localhost", "[::1]"].iter().any(|host| {
-        authority.strip_prefix(host).is_some_and(|rest| {
-            let port = rest.strip_prefix(':').map(str::parse::<u16>);
-            rest.is_empty() || matches!(port, Some(Ok(_)))
-        })
-    })
 }
 
 /// Answers one JSON-RPC message.
@@ -106,7 +76,7 @@ fn initialize(params: &Value) -> Value {
     json!({
         "protocolVersion": version,
         "capabilities": { "tools": {} },
-        "serverInfo": { "name": "tts", "version": env!("CARGO_PKG_VERSION") },
+        "serverInfo": { "name": "tts", "version": CURRENT.version },
     })
 }
 
@@ -160,6 +130,7 @@ fn say(api: &Api, headers: &HeaderMap, arguments: &Value) -> ApiResult {
             body["session_id"] = session.into();
         }
         Some((session, None)) => {
+            let session = shorten(session);
             log::warn!("no name found for session {session}, using the sender argument");
         }
         None => log::warn!("no {SESSION_HEADER} header, using the sender argument"),

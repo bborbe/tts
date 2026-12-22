@@ -7,48 +7,53 @@ A local speech server for macOS on Apple Silicon. Programs send it text over RES
 
 [docs/spec.md](docs/spec.md) defines the behaviour, [docs/design.md](docs/design.md) the structure, and [docs/decisions.md](docs/decisions.md) lists what the spec leaves open.
 
-## Build
+## Install
 
-Needs macOS 26 on Apple Silicon, Rust, CMake, and Xcode with the Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`). The first build downloads and compiles [MLX](https://github.com/ml-explore/mlx), which takes a few minutes.
-
-```sh
-make build         # target/release/tts and the GPU kernels next to it
-make install-app   # copies both to ~/.local/lib/tts, does not start anything
-make precommit     # tests, clippy, formatting, dependency and secret scan
-make test-model MODEL=~/models/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit
-```
-
-The GPU kernels, `mlx.metallib`, come from the official MLX release (`scripts/fetch-metallib.sh`). They have to lie in the directory of the program. A symbolic link to the program from another directory does not work; use the full path or a small script.
-
-The model is not included. It has to be a Qwen3-TTS CustomVoice model in MLX format, for example Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit.
-
-For work on the server alone, a fake engine plays tones instead of speech. `TTS_FAKE_AUDIO=1` turns the sound off. A release build does not compile with this feature.
+Needs macOS 26 on Apple Silicon.
 
 ```sh
-cargo run -p server --features fake-engine -- serve
+brew install bborbe/tap/tts
 ```
 
-## Configure
+The model is separate, about 2.4 GB. `hf` is the command line tool of Hugging Face (`brew install hf`).
+
+```sh
+hf download mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit \
+  --local-dir ~/.local/share/tts/models/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit
+```
+
+### Configure
 
 ```sh
 mkdir -p ~/.config/tts
-cp config.example.yaml ~/.config/tts/config.yaml
-~/.local/lib/tts/tts check-config
+curl -fsSL https://raw.githubusercontent.com/bborbe/tts/master/config.example.yaml -o ~/.config/tts/config.yaml
+tts check-config
 ```
 
-`TTS_CONFIG` names another file. Every key is explained in [config.example.yaml](config.example.yaml).
+Every key is explained in [config.example.yaml](config.example.yaml). `TTS_CONFIG` names another file.
 
-## Run
+### Run
+
+`tts serve` runs the server in the terminal. Logs go to stderr; `RUST_LOG=debug` shows more, including the spoken text.
+
+To start it at login and keep it running, install the [launch agent](launchd/com.github.bborbe.tts.plist):
 
 ```sh
-~/.local/lib/tts/tts serve
+mkdir -p ~/Library/Logs/tts ~/Library/LaunchAgents
+curl -fsSL https://raw.githubusercontent.com/bborbe/tts/master/launchd/com.github.bborbe.tts.plist |
+  sed "s|__HOME__|$HOME|g" > ~/Library/LaunchAgents/com.github.bborbe.tts.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.github.bborbe.tts.plist
 ```
 
-`make run` does the same from the source directory. Logs go to stderr. `RUST_LOG=debug` shows more, including the spoken text.
+Lowering other applications while speech plays needs the separate app in `helper/`. `scripts/tts-skip`, `scripts/tts-pause` and `scripts/tts-resume` control the server from a hotkey.
 
-[launchd/com.github.bborbe.tts.plist](launchd/com.github.bborbe.tts.plist) is a template for a launch agent that starts the installed program. Lowering other applications while speech plays needs the separate app in `helper/`.
+### Upgrade
 
-`scripts/tts-skip`, `scripts/tts-pause` and `scripts/tts-resume` control the server from a hotkey.
+```sh
+brew upgrade bborbe/tap/tts
+```
+
+The running server notices the new version within about two minutes. It ends as soon as it has nothing to say and is not on hold, and the launch agent starts the new version. A server in a terminal ends as well and has to be started again.
 
 ## API
 
@@ -69,6 +74,26 @@ cp config.example.yaml ~/.config/tts/config.yaml
 ```sh
 curl -X POST http://127.0.0.1:12001/say -d '{"text": "The build is green."}'
 claude mcp add --transport http tts http://127.0.0.1:12001/mcp
+```
+
+## Build from source
+
+Needs Rust, CMake, and Xcode with the Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`). The first build downloads and compiles [MLX](https://github.com/ml-explore/mlx), which takes a few minutes.
+
+```sh
+make build         # target/release/tts and the GPU kernels next to it
+make run           # builds and starts the server
+make install-app   # copies both to ~/.local/lib/tts, does not start anything
+make precommit     # tests, clippy, formatting, dependency and secret scan
+make test-model MODEL=~/.local/share/tts/models/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit
+```
+
+The GPU kernels, `mlx.metallib`, come from the official MLX release (`scripts/fetch-metallib.sh`). They have to lie in the directory of the program; a symbolic link to the program may lie anywhere.
+
+For work on the server alone, a fake engine plays tones instead of speech. `TTS_FAKE_AUDIO=1` turns the sound off. A release build does not compile with this feature.
+
+```sh
+cargo run -p server --features fake-engine -- serve
 ```
 
 ## License

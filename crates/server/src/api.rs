@@ -7,7 +7,7 @@ use serde_json::{json, Map, Value};
 use crate::config::Config;
 use crate::jump::{JumpClient, JumpError};
 use crate::message::Message;
-use crate::queue::{Affected, NewMessage, Queue, Target, UnknownMessage};
+use crate::queue::{Affected, NewMessage, Queue, Stopping, Target, UnknownMessage};
 use crate::sessions::Panes;
 use crate::text;
 
@@ -40,6 +40,12 @@ impl ApiError {
 impl From<UnknownMessage> for ApiError {
     fn from(UnknownMessage(id): UnknownMessage) -> Self {
         Self::new(404, format!("Unknown message ID: {id}"))
+    }
+}
+
+impl From<Stopping> for ApiError {
+    fn from(_: Stopping) -> Self {
+        Self::new(503, "The server is stopping")
     }
 }
 
@@ -184,7 +190,7 @@ impl Api {
             sender,
             session_id,
             replay,
-        });
+        })?;
         log::info!("{id} accepted, {position} ahead");
         Ok(json!({ "message_id": id, "status": "queued", "queue_position": position }))
     }
@@ -195,7 +201,8 @@ impl Api {
             requested.map_or_else(|| engine.default_voice.clone(), |v| v.to_lowercase());
         if let Some(first) = engine.allowed_voices.first() {
             if !engine.allowed_voices.contains(&voice) {
-                log::error!("voice '{voice}' is not allowed, using '{first}' instead");
+                let refused = shorten(&voice);
+                log::error!("voice '{refused}' is not allowed, using '{first}' instead");
                 voice.clone_from(first);
             }
         }
@@ -299,6 +306,16 @@ impl Api {
             }
         }
     }
+}
+
+/// For the log: a value from a request, on one line and of limited length.
+pub fn shorten(value: &str) -> String {
+    const LIMIT: usize = 60;
+    let mut short: String = value.chars().take(LIMIT).collect();
+    if short.len() < value.len() {
+        short.push('…');
+    }
+    short.escape_debug().to_string()
 }
 
 fn message_id(body: &Value) -> Result<Option<String>, ApiError> {

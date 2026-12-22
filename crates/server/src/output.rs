@@ -3,6 +3,8 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use log::Level;
+
 use crate::clock::Clock;
 use crate::device::{AudioBackend, AudioStream, DeviceId};
 use crate::render::{self, Feed};
@@ -29,7 +31,8 @@ pub struct Output {
     next_poll: Duration,
     /// Another default device and when it was first seen.
     candidate: Option<(DeviceId, Duration)>,
-    failure_logged: bool,
+    /// The last stream failed, and no other has worked for a second since. Keeps the log short.
+    troubled: bool,
 }
 
 struct Open {
@@ -55,7 +58,7 @@ impl Output {
             next_attempt: Duration::ZERO,
             next_poll: Duration::ZERO,
             candidate: None,
-            failure_logged: false,
+            troubled: false,
         }
     }
 
@@ -65,13 +68,8 @@ impl Output {
         let now = self.clock.now();
         if self.open.is_none() && now >= self.next_attempt {
             self.next_attempt = now + RETRY_INTERVAL;
-            match self.try_open() {
-                Ok(()) => self.failure_logged = false,
-                Err(reason) if self.failure_logged => log::debug!("no audio output: {reason}"),
-                Err(reason) => {
-                    log::error!("no audio output, retrying every second: {reason}");
-                    self.failure_logged = true;
-                }
+            if let Err(reason) = self.try_open() {
+                self.report(&format!("cannot be opened: {reason}"));
             }
         }
         self.open.is_some()
@@ -84,10 +82,13 @@ impl Output {
             .ok_or("there is no output device")?;
         let (feed, renderer) = render::channel(RING_CAPACITY);
         let stream = self.backend.open(&device, renderer)?;
-        log::info!(
-            "audio output {device} opened at {} Hz",
-            stream.sample_rate()
-        );
+        let level = if self.troubled {
+            Level::Debug
+        } else {
+            Level::Info
+        };
+        let rate = stream.sample_rate();
+        log::log!(level, "audio output {device} opened at {rate} Hz");
         self.candidate = None;
         self.next_poll = self.clock.now() + POLL_INTERVAL;
         self.open = Some(Open {
@@ -116,14 +117,20 @@ impl Output {
             return false;
         };
         if open.stream.has_failed() {
-            log::warn!("audio output {} failed", open.device);
+            let device = open.device.clone();
+            self.report(&format!("{device} failed"));
             return true;
         }
         let frames = open.feed.frames();
         if frames != open.progress.0 {
             open.progress = (frames, Instant::now());
+            if self.troubled && frames > u64::from(open.stream.sample_rate()) {
+                log::info!("audio output {} works", open.device);
+                self.troubled = false;
+            }
         } else if open.progress.1.elapsed() >= STALL_LIMIT {
-            log::warn!("audio output {} has stalled", open.device);
+            let device = open.device.clone();
+            self.report(&format!("{device} has stalled"));
             return true;
         }
 
@@ -140,6 +147,8 @@ impl Output {
                 };
                 if now - since >= SETTLE_TIME {
                     log::info!("default output changed to {device}");
+                    // This is no failure, so it does not have to wait for the next attempt.
+                    self.next_attempt = now;
                     return true;
                 }
                 self.candidate = Some((device, since));
@@ -150,20 +159,37 @@ impl Output {
         false
     }
 
+    fn report(&mut self, problem: &str) {
+        let level = if self.troubled {
+            Level::Debug
+        } else {
+            Level::Error
+        };
+        log::log!(
+            level,
+            "audio output {problem}, trying again at most once per second"
+        );
+        self.troubled = true;
+    }
+
     fn close(&mut self) -> Option<u64> {
         let Open { feed, stream, .. } = self.open.take()?;
-        self.next_attempt = Duration::ZERO;
         // Stops the callback, so the count is final afterwards.
         drop(stream);
         Some(feed.consumed())
     }
 
-    /// The rate of the open stream once its lead silence is over.
+    /// The rate of the open stream once it plays and its lead silence is over.
     pub fn ready_rate(&self) -> Option<u32> {
         let open = self.open.as_ref()?;
         let rate = open.stream.sample_rate();
         let lead = self.lead_silence.as_secs_f64() * f64::from(rate);
-        (open.feed.frames() as f64 >= lead).then_some(rate)
+        let frames = open.feed.frames();
+        (frames > 0 && frames as f64 >= lead).then_some(rate)
+    }
+
+    pub fn lead_silence(&self) -> Duration {
+        self.lead_silence
     }
 
     /// Samples that should be written now.

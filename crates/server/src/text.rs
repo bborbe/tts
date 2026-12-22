@@ -26,10 +26,16 @@ fn simplify(text: &str) -> String {
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
-        if let Some(end) = dash_between_words(&chars, i) {
-            add_stop(&mut out);
-            out.push(' ');
-            i = end;
+        if is_dash(c) {
+            let end = i + chars[i..].iter().take_while(|c| is_dash(**c)).count();
+            if separates_words(&chars, i, end) {
+                add_stop(&mut out);
+                out.push(' ');
+                i = if chars[end] == ' ' { end + 1 } else { end };
+            } else {
+                out.extend(&chars[i..end]);
+                i = end;
+            }
             continue;
         }
         match c {
@@ -53,27 +59,26 @@ fn add_stop(out: &mut String) {
     }
 }
 
-/// If a dash that separates words starts at `start`, returns the index after it and its spaces.
+fn is_dash(c: char) -> bool {
+    matches!(c, '-' | '–' | '—' | '―')
+}
+
+/// Whether the run of dashes `chars[start..end]` stands between two words.
 ///
 /// `—`, `–` and `--` count always, a single hyphen only between spaces, so `well-known` stays whole.
 /// A `–` between digits is a range and stays, too.
-fn dash_between_words(chars: &[char], start: usize) -> Option<usize> {
-    let is_dash = |c: char| matches!(c, '-' | '–' | '—' | '―');
-    let mut end = start;
-    while end < chars.len() && is_dash(chars[end]) {
-        end += 1;
+fn separates_words(chars: &[char], start: usize, end: usize) -> bool {
+    let (Some(before), Some(after)) = (chars[..start].last(), chars.get(end)) else {
+        return false;
+    };
+    if *after == ' ' && end + 1 == chars.len() {
+        return false;
     }
-    let before = *chars.get(start.checked_sub(1)?)?;
-    let after = *chars.get(end)?;
-    let dash = &chars[start..end];
-    let separates = match dash {
-        [] => false,
-        ['-'] => before == ' ' && after == ' ',
+    match &chars[start..end] {
+        ['-'] => *before == ' ' && *after == ' ',
         ['–'] => !(before.is_ascii_digit() && after.is_ascii_digit()),
         _ => true,
-    };
-    let next = if after == ' ' { end + 1 } else { end };
-    (separates && next < chars.len()).then_some(next)
+    }
 }
 
 #[cfg(test)]
@@ -105,9 +110,17 @@ mod tests {
             ("! Hello", "Hello"),
             ("a , b", "a b"),
             ("end —", "end —"),
+            ("--- Hello ---", "--- Hello ---"),
         ] {
             assert_eq!(prepare(input, true), expected, "{input}");
         }
+    }
+
+    #[test]
+    fn a_long_run_of_dashes_is_read_once() {
+        let start = std::time::Instant::now();
+        prepare(&format!("a {}", "-".repeat(300_000)), true);
+        assert!(start.elapsed().as_secs() < 2, "{:?}", start.elapsed());
     }
 
     #[test]

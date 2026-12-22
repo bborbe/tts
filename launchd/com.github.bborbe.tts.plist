@@ -10,9 +10,16 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>__HOME__/.local/lib/tts/tts</string>
+        <string>/opt/homebrew/bin/tts</string>
         <string>serve</string>
     </array>
+
+    <!-- launchd's own PATH hides wezterm, which finds the pane of a session. -->
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:__HOME__/.local/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    </dict>
 
     <key>RunAtLoad</key>
     <true/>

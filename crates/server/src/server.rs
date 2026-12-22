@@ -162,6 +162,11 @@ impl Server {
         reason.unwrap_or_else(|| "the server has stopped".into())
     }
 
+    /// Refuses new messages from now on, unless there is something to do. Call [`Self::stop`] then.
+    pub fn begin_stop_if_idle(&self) -> bool {
+        self.queue.shut_down_if_idle()
+    }
+
     /// Stops speech, saves the history and releases other applications. Blocks for a limited time.
     pub fn stop(self) {
         self.http.abort();

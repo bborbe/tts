@@ -12,6 +12,7 @@ use axum::routing::{any, get, post};
 use axum::Router;
 use serde_json::{json, Value};
 
+use crate::access;
 use crate::api::{parse_body, Api, ApiError, ApiResult};
 use crate::identity;
 use crate::mcp;
@@ -22,6 +23,7 @@ type RequestBody = Result<Bytes, BytesRejection>;
 type RequestId = Result<Path<String>, PathRejection>;
 
 pub fn router(api: Arc<Api>) -> Router {
+    let guard = middleware::from_fn_with_state(Arc::clone(&api), refuse_foreign_pages);
     Router::new()
         .route("/", get(page))
         .route("/health", get(health))
@@ -37,17 +39,20 @@ pub fn router(api: Arc<Api>) -> Router {
         .route("/mcp", any(mcp_request))
         .fallback(not_found)
         .method_not_allowed_fallback(not_found)
-        .layer(middleware::from_fn(refuse_foreign_posts))
+        .layer(guard)
         .with_state(api)
 }
 
-async fn refuse_foreign_posts(request: Request, next: Next) -> Response {
-    if request.method() == Method::POST {
-        if let Err(error) = mcp::check_origin(request.headers()) {
-            return error_answer(&error);
-        }
+async fn refuse_foreign_pages(State(api): Shared, request: Request, next: Next) -> Response {
+    let headers = request.headers();
+    let mut check = access::check_host(headers, &api.config.host);
+    if request.method() == Method::POST || request.uri().path() == "/mcp" {
+        check = check.and_then(|()| access::check_origin(headers));
     }
-    next.run(request).await
+    match check {
+        Ok(()) => next.run(request).await,
+        Err(error) => error_answer(&error),
+    }
 }
 
 async fn page() -> Response {
@@ -108,9 +113,6 @@ async fn mcp_request(
     headers: HeaderMap,
     body: RequestBody,
 ) -> Response {
-    if let Err(error) = mcp::check_host(&headers).and_then(|()| mcp::check_origin(&headers)) {
-        return error_answer(&error);
-    }
     if method != Method::POST {
         let mut response = error_answer(&ApiError::new(405, "Method Not Allowed"));
         response

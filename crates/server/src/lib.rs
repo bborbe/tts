@@ -1,5 +1,6 @@
 //! A local speech server for macOS with REST, MCP and a web page. `docs/spec.md` defines what it does.
 
+pub mod access;
 pub mod api;
 pub mod clock;
 pub mod config;
@@ -16,6 +17,7 @@ pub mod mcp;
 pub mod message;
 pub mod output;
 pub mod player;
+pub mod program;
 pub mod queue;
 pub mod render;
 pub mod resample;

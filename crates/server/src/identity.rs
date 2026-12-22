@@ -15,7 +15,7 @@ pub struct Identity<'a> {
 
 /// This program, as `build.rs` found it.
 pub const CURRENT: Identity<'static> = Identity {
-    version: env!("CARGO_PKG_VERSION"),
+    version: env!("TTS_BUILD_VERSION"),
     commit: env!("TTS_COMMIT"),
     committed: env!("TTS_COMMITTED"),
 };

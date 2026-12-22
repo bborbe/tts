@@ -1,0 +1,46 @@
+name: Release
+
+# Runs when a GitHub Release is PUBLISHED, not on a tag: every merge is tagged automatically, and
+# only a deliberate Release may reach Homebrew. See docs/releasing-tts.md.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  goreleaser:
+    # MLX exists only on macOS.
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # goreleaser needs the full history and the tags.
+          fetch-depth: 0
+
+      - name: Set up Rust
+        run: |
+          rustup toolchain install
+          cargo --version
+
+      # MLX asks the Metal compiler for its version while it is built. Xcode does not always include it.
+      - name: Set up the Metal toolchain
+        run: |
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+          xcrun metal --version
+
+      - name: Run GoReleaser
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          version: 'v2.20.1'
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Attach the cask
+        run: gh release upload "$TAG" dist/homebrew/Casks/tts.rb --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}

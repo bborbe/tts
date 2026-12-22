@@ -339,6 +339,10 @@ impl TestServer {
         }
     }
 
+    pub fn begin_stop_if_idle(&self) -> bool {
+        self.server.as_ref().unwrap().begin_stop_if_idle()
+    }
+
     /// Stops the server while its engine is stuck, and returns how long that took.
     pub fn stop_with_stuck_engine(&mut self) -> Duration {
         let start = Instant::now();
