@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - MINOR version when you add functionality in a backwards-compatible manner, and
 - PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.2.0
 
 - feat: Start through a symbolic link, as Homebrew installs the program
 - feat: Stop when idle after an upgrade, so that launchd starts the new version; a message that arrives while the server stops gets 503
