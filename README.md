@@ -78,7 +78,7 @@ claude mcp add --transport http tts http://127.0.0.1:12001/mcp
 
 ## Build from source
 
-Needs Rust, CMake, and Xcode with the Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`). The first build downloads and compiles [MLX](https://github.com/ml-explore/mlx), which takes a few minutes.
+Needs Rust, CMake, and Xcode with the Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`). The first build downloads and compiles [MLX](https://github.com/ml-explore/mlx), which takes a few minutes. `make precommit` also needs [Trivy](https://github.com/aquasecurity/trivy) (`brew install trivy`).
 
 ```sh
 make build         # target/release/tts and the GPU kernels next to it

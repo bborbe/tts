@@ -237,4 +237,4 @@ The program may be started through a symbolic link, which can lie in another dir
 2. A device change reopens the stream instead of restarting the process, so clients stay connected.
 3. MCP sessions survive a restart.
 4. Own configuration file and data directory; relative paths resolve against the configuration file; `audio_file` is absolute.
-5. No interactive chat client, no model downloader, no generated API documentation pages.
+5. No interactive chat client, no model downloader, no generated API documentation pages. The key `models_dir`, which only the downloader used, is gone.
