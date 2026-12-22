@@ -17,7 +17,7 @@ The Release starts `.github/workflows/release.yml`, which builds the program on 
 When the workflow is done and the Release has its three assets, in a worktree of `bborbe/homebrew-tap`:
 
 ```bash
-TAG=v0.3.0   # the Release to ship
+TAG=vX.Y.Z   # the Release to ship
 gh release download "$TAG" -R bborbe/tts -p tts.rb -D Casks --clobber
 ```
 
