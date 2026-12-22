@@ -14,6 +14,10 @@ use crate::history;
 use crate::message::{Message, Status};
 use crate::track::Track;
 
+/// Sound that has been handed to the device can still be on its way to the ear, longest over
+/// Bluetooth. A process that ends within this time after a message could cut off its last word.
+const QUIET_TIME: Duration = Duration::from_secs(5);
+
 /// Rows per list in a [`Snapshot`].
 const LIST_LIMIT: usize = 25;
 
@@ -291,11 +295,12 @@ impl Queue {
         self.messages_changed(&mut state);
     }
 
-    /// Shuts down if no message is unfinished. A queue hold counts as unfinished business, because
-    /// it would be forgotten.
+    /// Shuts down if no message is unfinished and none has ended in the last few seconds. A queue
+    /// hold counts as unfinished business, because it would be forgotten.
     pub fn shut_down_if_idle(&self) -> bool {
         let mut state = self.lock();
-        if state.unfinished() == 0 && !state.hold {
+        let quiet = self.clock.now().saturating_sub(state.last_active);
+        if state.unfinished() == 0 && !state.hold && quiet >= QUIET_TIME {
             state.shutdown = true;
             self.messages_changed(&mut state);
         }

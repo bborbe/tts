@@ -1,8 +1,8 @@
 // Copyright 2026 Claude Code on behalf of Michael Yuan.
 // SPDX-License-Identifier: Apache-2.0
 //
-// Modified for the `tts` project in 2026: no fallback to the CPU, errors are returned instead of
-// ending the process.
+// Modified for the `tts` project in 2026: no fallback to the CPU, errors of MLX calls are returned
+// instead of ending the process.
 
 //! Default GPU stream and error reporting.
 
@@ -10,7 +10,9 @@ use super::ffi;
 use crate::error::{Error, Result};
 use std::cell::RefCell;
 use std::ffi::{c_char, c_int, c_void, CStr};
-use std::sync::Once;
+use std::marker::PhantomData;
+use std::sync::{Mutex, Once, PoisonError};
+use std::thread::ThreadId;
 
 thread_local! {
     static LAST_ERROR: RefCell<Option<String>> = const { RefCell::new(None) };
@@ -62,7 +64,11 @@ unsafe extern "C" fn record_error(msg: *const c_char, _data: *mut c_void) {
     let _ = LAST_ERROR.try_with(|last| *last.borrow_mut() = Some(text));
 }
 
-/// Without a handler, MLX ends the process on an error.
+/// Without a handler, MLX ends the process when a call fails. With one, the call returns the error.
+///
+/// This does not cover errors while the GPU executes the work, such as a lack of memory or a
+/// timeout. MLX throws those in the completion handler of Metal, on a thread where nobody can catch
+/// them, and the process aborts.
 pub(super) fn set_error_handler() {
     static HANDLER: Once = Once::new();
     // SAFETY: the handler is a static function and needs no data.
@@ -71,8 +77,53 @@ pub(super) fn set_error_handler() {
     });
 }
 
-/// Must run before the first array is created.
-pub(crate) fn init() -> Result<()> {
+/// Thread that uses MLX and how many sessions it has.
+static USER: Mutex<Option<(ThreadId, usize)>> = Mutex::new(None);
+
+/// The right to use MLX. It belongs to one thread at a time, because MLX is not safe to use from
+/// several; an array must not outlive the session. Starting one opens the GPU, dropping it waits
+/// for the GPU and returns the cached memory to the system.
+pub(crate) struct Session {
+    _not_send: PhantomData<*const ()>,
+}
+
+impl Session {
+    pub(crate) fn start() -> Result<Self> {
+        let thread = std::thread::current().id();
+        let mut user = USER.lock().unwrap_or_else(PoisonError::into_inner);
+        let sessions = match *user {
+            Some((other, _)) if other != thread => {
+                return Err(Error::Mlx(
+                    "another thread is using MLX, which works with one thread at a time".into(),
+                ));
+            }
+            Some((_, sessions)) => sessions,
+            None => 0,
+        };
+        *user = Some((thread, sessions + 1));
+        drop(user);
+        let session = Self {
+            _not_send: PhantomData,
+        };
+        init()?;
+        Ok(session)
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        // An error here means that the GPU is not working on anything any more.
+        let _ = synchronize();
+        super::memory::clear_cache();
+        let mut user = USER.lock().unwrap_or_else(PoisonError::into_inner);
+        *user = match *user {
+            Some((thread, sessions)) if sessions > 1 => Some((thread, sessions - 1)),
+            _ => None,
+        };
+    }
+}
+
+fn init() -> Result<()> {
     set_error_handler();
     let mut available = false;
     // SAFETY: `available` outlives the call.
@@ -88,7 +139,7 @@ pub(crate) fn init() -> Result<()> {
 }
 
 /// Waits until the GPU has finished all work.
-pub(crate) fn synchronize() -> Result<()> {
+fn synchronize() -> Result<()> {
     // SAFETY: MLX reports a null stream as an error.
     check(unsafe { ffi::mlx_synchronize(gpu()) })
 }

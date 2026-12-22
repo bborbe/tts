@@ -35,7 +35,7 @@ Paths accept a leading `~`. Relative paths resolve against the directory of the 
 | `save_wav` | yes | bool |
 | `simplify_punctuation` | yes | bool; see 4 |
 | `stream` | yes | bool; see 7.1 |
-| `streaming_interval` | yes | seconds of audio per generated chunk, greater than 0 |
+| `streaming_interval` | yes | seconds of audio per generated chunk, greater than 0; more than 2 counts as 2 |
 | `streaming_warmup_seconds` | yes | 0 or more; see 7.3 |
 | `idle_unload_seconds` | no, 600 | 0 disables; see 6 |
 | `normalize_audio` | yes | bool |
@@ -155,7 +155,7 @@ The model is used only on the worker thread. It is loaded at startup. If that lo
 
 `stream: true`: audio is played while it is being generated, in chunks of about `streaming_interval` seconds. `stream: false`: a message is generated fully, then played; the next waiting message may be generated during playback.
 
-If generation falls behind, playback waits in silence and continues; no audio is lost, and the device is never fed stale data. Generation ends at the model's end marker or after 4096 frames.
+If generation falls behind, playback waits in silence and continues; no audio is lost, and the device is never fed stale data. Generation ends at the model's end marker or at a length limit: 250 frames (20 seconds) plus 12 frames per token of the text, at most 4096 frames (5 minutes 27 seconds). A text of more than 4096 tokens and an `instruct` of more than 1000 tokens are not spoken; the message ends as `error`. 1000 tokens are more than 4000 characters of English.
 
 ### 7.2 Output device
 
@@ -229,7 +229,7 @@ Each tool and argument has an English description that tells a language model wh
 
 The program may be started through a symbolic link, which can lie in another directory than `mlx.metallib`. It then runs under its real path, in the same process.
 
-**Upgrade.** The server looks about once a minute at the path it was started with. If that path leads to another file than the running one, and still does at the next look, the server logs it and stops as after SIGTERM, so that launchd starts the new version. It waits with this as long as a message is unfinished or the queue hold is set. If there is no file at that path, it goes on running.
+**Upgrade.** The server looks about once a minute at the path it was started with. If that path leads to another file than the running one, and still does at the next look, the server logs it and stops as after SIGTERM, so that launchd starts the new version. It waits with this as long as a message is unfinished, has ended less than 5 seconds ago, or the queue hold is set. If there is no file at that path, it goes on running.
 
 ## 12. Deliberate differences from the previous server
 

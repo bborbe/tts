@@ -4,6 +4,7 @@ description = "Speech engine for Qwen3-TTS CustomVoice models on Apple MLX"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [dependencies]
 qwen3-tts-rs = { path = "../../vendor/qwen3-tts-rs" }

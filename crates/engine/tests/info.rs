@@ -80,6 +80,12 @@ fn rejects_unsupported_models() {
     for (file, from, to, expected) in [
         ("config.json", "custom_voice", "base", "tts_model_type"),
         ("config.json", "\"silu\"", "\"gelu\"", "hidden_act"),
+        (
+            "config.json",
+            "\"hidden_size\": 2048",
+            "\"hidden_size\": 1024",
+            "0.6B",
+        ),
         ("config.json", "affine", "mxfp8", "quantization mode"),
         (
             "config.json",

@@ -324,9 +324,11 @@ fn cancelling_a_prepared_message_lets_the_next_one_be_prepared() {
 
 #[test]
 fn the_lead_silence_comes_once_per_stream() {
+    const LEAD: usize = RATE as usize * 3 / 2;
     let server = Setup::new()
         .audio(real_time())
-        .set("lead_silence_ms", "300")
+        // Far longer than a gap on a slow computer.
+        .set("lead_silence_ms", "1500")
         .set("save_wav", "true")
         .text("one", 0.2)
         .text("two", 0.2)
@@ -336,12 +338,12 @@ fn the_lead_silence_comes_once_per_stream() {
     server.wait_for(&two, "completed");
     let recording = server.audio.recordings()[0].samples();
     let start = recording.iter().position(|s| *s != 0.0).unwrap();
-    assert!(start >= 7_200, "only {start} silent samples");
+    assert!(start >= LEAD, "only {start} silent samples");
     let gap = recording[start + 4_800..]
         .iter()
         .position(|s| *s != 0.0)
         .unwrap();
-    assert!(gap < 7_200, "{gap} silent samples between the messages");
+    assert!(gap < LEAD, "{gap} silent samples between the messages");
     let file = server.message(&one)["audio_file"]
         .as_str()
         .unwrap()
@@ -376,6 +378,7 @@ fn follows_a_stable_change_of_the_default_device() {
     wait_for_sound(&server, 2_000);
 
     // Too short to count.
+    server.clock.freeze();
     server.audio.set_default(Some("second"));
     thread::sleep(Duration::from_millis(50));
     server.clock.advance(Duration::from_secs(1));
@@ -387,6 +390,7 @@ fn follows_a_stable_change_of_the_default_device() {
     thread::sleep(Duration::from_millis(50));
     assert_eq!(server.audio.recordings().len(), 1);
 
+    server.clock.thaw();
     server.audio.set_default(Some("second"));
     server.clock.advance(Duration::from_secs(1));
     thread::sleep(Duration::from_millis(50));
@@ -455,6 +459,7 @@ fn survives_the_loss_of_a_device() {
 #[test]
 fn gives_up_on_a_message_after_10_seconds_without_a_device() {
     let server = Setup::new().start();
+    server.clock.freeze();
     server.audio.set_default(None);
     let first = server.say("one");
     let second = server.say("two");
@@ -462,8 +467,7 @@ fn gives_up_on_a_message_after_10_seconds_without_a_device() {
     server.clock.advance(Duration::from_secs(9));
     thread::sleep(Duration::from_millis(50));
     assert_eq!(server.status(&first), "queued");
-    server.clock.advance(Duration::from_secs(1));
-    server.wait_for(&first, "error");
+    server.advance_until_error(&first);
     let error = server.message(&first)["error"].to_string();
     assert!(error.contains("no audio output device"), "{error}");
 
@@ -471,7 +475,7 @@ fn gives_up_on_a_message_after_10_seconds_without_a_device() {
     thread::sleep(Duration::from_millis(50));
     assert_eq!(server.status(&second), "queued");
     server.audio.set_default(Some("first"));
-    server.clock.advance(Duration::from_secs(1));
+    server.clock.thaw();
     server.wait_for(&second, "completed");
 }
 
@@ -494,6 +498,9 @@ fn a_device_that_opens_but_does_not_play_counts_as_none() {
         let first = server.say("long");
         let second = server.say("next");
         wait_for_sound(&server, 2_000);
+        server.clock.freeze();
+        // The stream has been open for long enough to be opened again.
+        server.clock.advance(Duration::from_secs(1));
         server.audio.set_defect("first", Some(defect));
         server.audio.recordings()[0].stall();
         eventually("the stream is opened again", || {
@@ -503,11 +510,11 @@ fn a_device_that_opens_but_does_not_play_counts_as_none() {
         server.clock.advance(Duration::from_secs(9));
         thread::sleep(Duration::from_millis(50));
         assert_eq!(server.status(&first), "playing");
-        server.clock.advance(Duration::from_secs(2));
-        server.wait_for(&first, "error");
+        server.advance_until_error(&first);
         helper.wait_for(&["duck", "unduck"]);
 
         server.audio.set_defect("first", None);
+        server.clock.thaw();
         server.wait_for(&second, "completed");
     }
 }
@@ -518,10 +525,21 @@ fn a_failing_stream_is_not_reopened_all_the_time() {
     server.audio.add_device("flapping", RATE, 1);
     server.audio.set_defect("flapping", Some(Defect::Failing));
     server.audio.set_default(Some("flapping"));
+    server.clock.freeze();
     server.say("a");
-    thread::sleep(Duration::from_millis(1_500));
-    let attempts = server.audio.recordings().len();
-    assert!((1..=2).contains(&attempts), "{attempts} attempts");
+    // One attempt per second on the clock of the server, however often the player looks meanwhile.
+    for attempts in 1..=3 {
+        eventually(&format!("attempt {attempts}"), || {
+            server.audio.recordings().len() == attempts
+        });
+        eventually("the failure is logged", || {
+            log_lines("output flapping failed").len() == attempts
+        });
+        thread::sleep(Duration::from_millis(100));
+        assert_eq!(server.audio.recordings().len(), attempts);
+        server.clock.advance(Duration::from_secs(1));
+    }
+    // One line for the opening and one for the failure; the repetitions are for debugging only.
     let lines = log_lines("output flapping");
     let loud = lines.iter().filter(|(l, _)| *l < log::Level::Debug);
     assert_eq!(loud.count(), 2, "{lines:?}");

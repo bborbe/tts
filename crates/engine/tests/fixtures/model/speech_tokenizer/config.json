@@ -2,6 +2,7 @@
   "output_sample_rate": 24000,
   "decode_upsample_rate": 1920,
   "decoder_config": {
+    "hidden_size": 512,
     "num_hidden_layers": 8,
     "num_attention_heads": 16,
     "num_key_value_heads": 16,

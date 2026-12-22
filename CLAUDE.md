@@ -35,7 +35,7 @@ Behaviour is defined in `docs/spec.md`. Change it first, then the code. `docs/de
 ```bash
 make precommit                    # install format test check — before every commit
 make test                         # without sound, model or GPU
-make check                        # lint formatcheck audit trivy
+make check                        # lint formatcheck audit trivy licenses
 make test-model MODEL=DIR         # real model and GPU, no sound; run after changes to engine or vendor
 ```
 

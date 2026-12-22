@@ -26,7 +26,7 @@ hf download mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit \
 
 ```sh
 mkdir -p ~/.config/tts
-curl -fsSL https://raw.githubusercontent.com/bborbe/tts/master/config.example.yaml -o ~/.config/tts/config.yaml
+cp "$(brew --caskroom)"/tts/*/config.example.yaml ~/.config/tts/config.yaml
 tts check-config
 ```
 
@@ -40,8 +40,8 @@ To start it at login and keep it running, install the [launch agent](launchd/com
 
 ```sh
 mkdir -p ~/Library/Logs/tts ~/Library/LaunchAgents
-curl -fsSL https://raw.githubusercontent.com/bborbe/tts/master/launchd/com.github.bborbe.tts.plist |
-  sed "s|__HOME__|$HOME|g" > ~/Library/LaunchAgents/com.github.bborbe.tts.plist
+sed "s|__HOME__|$HOME|g" "$(brew --caskroom)"/tts/*/launchd/com.github.bborbe.tts.plist \
+  > ~/Library/LaunchAgents/com.github.bborbe.tts.plist
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.github.bborbe.tts.plist
 ```
 

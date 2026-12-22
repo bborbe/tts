@@ -1,3 +1,6 @@
+# Modified for the `tts` project in 2026: dependencies, features and programs that are not needed
+# were removed.
+
 [package]
 name = "qwen3-tts-rs"
 version = "0.2.2"

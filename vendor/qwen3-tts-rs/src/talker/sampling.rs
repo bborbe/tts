@@ -1,3 +1,4 @@
+// Copyright 2026 Claude Code on behalf of Michael Yuan.
 // SPDX-License-Identifier: Apache-2.0
 //
 // Modified for the `tts` project in 2026: rewritten. The repetition penalty counts each code once

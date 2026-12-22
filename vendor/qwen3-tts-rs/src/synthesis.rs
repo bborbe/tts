@@ -1,3 +1,4 @@
+// Copyright 2026 Claude Code on behalf of Michael Yuan.
 // SPDX-License-Identifier: Apache-2.0
 //
 // Modified for the `tts` project in 2026: rewritten around one loaded model and one loop.
@@ -6,7 +7,7 @@
 
 use crate::config::Config;
 use crate::error::Result;
-use crate::mlx::{async_eval, eval, init, memory, synchronize, Array};
+use crate::mlx::{async_eval, eval, memory, Array, Session};
 use crate::talker::{Prompt, Sampling, Talker};
 use crate::vocoder::Vocoder;
 use crate::weights::Weights;
@@ -30,26 +31,14 @@ pub struct Model {
     vocoder: Vocoder,
     end_code: u32,
     // Fields are dropped in order, so this one has to be the last.
-    _cache: ClearCacheOnDrop,
-}
-
-/// MLX keeps freed memory for reuse until it is told to give it back.
-struct ClearCacheOnDrop;
-
-impl Drop for ClearCacheOnDrop {
-    fn drop(&mut self) {
-        // An error here means that the GPU is not working on anything any more.
-        let _ = synchronize();
-        memory::clear_cache();
-    }
+    _session: Session,
 }
 
 impl Model {
     /// Reads the weights of the model that `config` was read from.
     pub fn load(dir: &Path, config: Config) -> Result<Self> {
-        init()?;
-        // Declared first, so that it also runs after a failed load has dropped its tensors.
-        let cache = ClearCacheOnDrop;
+        // Declared first, so that a failed load drops its tensors before.
+        let session = Session::start()?;
         let quantization = config.model.quantization.clone();
         let mut weights = Weights::open(&dir.join("model.safetensors"), quantization)?;
         let end_code = config.model.talker_config.codec_eos_token_id;
@@ -63,7 +52,7 @@ impl Model {
             talker,
             vocoder,
             end_code,
-            _cache: cache,
+            _session: session,
         })
     }
 

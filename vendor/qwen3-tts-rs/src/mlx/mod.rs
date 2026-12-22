@@ -17,4 +17,4 @@ mod runtime;
 pub(crate) use array::{async_eval, eval, Array, Mask};
 pub(crate) use ffi::mlx_dtype as Dtype;
 pub(crate) use io::load_safetensors;
-pub(crate) use runtime::{init, synchronize};
+pub(crate) use runtime::Session;

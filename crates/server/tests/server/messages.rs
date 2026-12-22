@@ -36,25 +36,31 @@ fn ids_hold_the_local_time_and_a_counter() {
 
 #[test]
 fn history_follows_every_status_change() {
-    let server = Setup::new()
-        .audio(FakeAudio::new(RATE, 1, 1.0))
-        .text("hello", 1.0)
-        .start();
-    server.engine.chunk_gate.close();
-    let id = server.say("hello");
-    let saved = |status: &str| {
+    // Long enough to be seen in every state, even on a slow computer.
+    let setup = Setup::new().audio(FakeAudio::new(RATE, 1, 1.0));
+    let server = setup.text("long", 120.0).text("short", 0.1).start();
+    let saved = |id: &str, status: &str| {
         eventually(&format!("{status} is saved"), || {
-            server.history()["messages"][0]["status"] == status
+            let history = server.history();
+            let messages = history["messages"].as_array().cloned();
+            let mut messages = messages.unwrap_or_default().into_iter();
+            messages.any(|m| m["id"] == id && m["status"] == status)
         });
     };
-    saved("queued");
+    server.engine.chunk_gate.close();
+    let long = server.say("long");
+    saved(&long, "queued");
     server.engine.chunk_gate.open();
-    saved("playing");
+    saved(&long, "playing");
     server.post("/pause", &json!({}));
-    saved("paused");
+    saved(&long, "paused");
     server.post("/resume", &json!({}));
-    saved("completed");
-    assert_eq!(server.history()["messages"][0]["id"], id.as_str());
+    saved(&long, "playing");
+    server.post("/cancel", &json!({}));
+    saved(&long, "cancelled");
+    let short = server.say("short");
+    saved(&short, "completed");
+    server.wait_for(&short, "completed");
     assert!(!server.dir.path().join("data/history.json.tmp").exists());
 }
 

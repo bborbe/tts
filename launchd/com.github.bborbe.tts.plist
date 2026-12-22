@@ -2,7 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Template. Replace __HOME__ by the home directory, copy the file to
      ~/Library/LaunchAgents and create ~/Library/Logs/tts, which launchd does
-     not do by itself. -->
+     not do by itself. For a program built from source, also change the path in
+     ProgramArguments, for example to __HOME__/.local/lib/tts/tts. -->
 <plist version="1.0">
 <dict>
     <key>Label</key>

@@ -56,6 +56,29 @@ impl TextTokenizer {
             .map_err(|e| EngineError::Synthesis(format!("cannot tokenize the text: {e}")))?;
         Ok(encoding.get_ids().to_vec())
     }
+
+    /// Fails for more than `max_tokens`. `what` names the text in the error.
+    pub(crate) fn encode_up_to(
+        &self,
+        text: &str,
+        max_tokens: usize,
+        what: &str,
+    ) -> Result<Vec<u32>, EngineError> {
+        /// Far more than in any language, to refuse a huge text before the work of encoding it.
+        const MAX_BYTES_PER_TOKEN: usize = 32;
+        let too_long = |length: String| {
+            let limit = format!("the {what} is too long: {length}, at most {max_tokens} tokens");
+            Err(EngineError::Synthesis(limit))
+        };
+        if text.len() > max_tokens.saturating_mul(MAX_BYTES_PER_TOKEN) {
+            return too_long(format!("{} bytes", text.len()));
+        }
+        let tokens = self.encode(text)?;
+        if tokens.len() > max_tokens {
+            return too_long(format!("{} tokens", tokens.len()));
+        }
+        Ok(tokens)
+    }
 }
 
 fn load_error(path: &Path, reason: impl std::fmt::Display) -> EngineError {
@@ -163,6 +186,21 @@ mod tests {
         // Composed and decomposed letters are the same.
         assert_eq!(encode("Gro\u{308}ße"), encode("Größe"));
         assert_eq!(encode(""), [0; 0]);
+    }
+
+    #[test]
+    fn refuses_long_texts() {
+        let tokenizer = TextTokenizer::from_model_dir(Path::new(FIXTURE)).unwrap();
+        let encode = |text: &str| tokenizer.encode_up_to(text, 3, "text");
+        assert_eq!(encode("Build is green").unwrap().len(), 3);
+        for (text, length) in [
+            ("Build is green green".to_owned(), "4 tokens"),
+            (" ".repeat(97), "97 bytes"),
+        ] {
+            let error = encode(&text).unwrap_err().to_string();
+            assert!(error.contains("text is too long"), "{error}");
+            assert!(error.contains(length), "{error}");
+        }
     }
 
     #[test]
