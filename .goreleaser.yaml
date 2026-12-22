@@ -6,6 +6,8 @@ before:
   hooks:
     # The GPU kernels lie next to the program in the archive; the script checks their hash.
     - scripts/fetch-metallib.sh dist-extra
+    # Fails on a crate whose license is not on the list in scripts/licenses.toml.
+    - scripts/licenses.sh dist-extra/RUST-LICENSES.txt
 
 builds:
   - id: tts
@@ -27,7 +29,7 @@ archives:
     formats: [tar.gz]
     name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
     files:
-      - src: dist-extra/mlx.metallib
+      - src: dist-extra/*
         strip_parent: true
       - LICENSE
       - THIRD-PARTY.md

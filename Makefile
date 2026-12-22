@@ -2,7 +2,7 @@ include tools.env
 
 .DEFAULT_GOAL := precommit
 
-.PHONY: precommit install format formatcheck lint audit trivy check test test-model build run install-app
+.PHONY: precommit install format formatcheck lint audit trivy licenses check test test-model build run install-app
 
 TARGET := $(abspath $(or $(CARGO_TARGET_DIR),target))
 RELEASE := $(TARGET)/release
@@ -51,7 +51,7 @@ test-model:
 	cargo test --release -p engine --test model -- --ignored --test-threads=1
 	cargo test -p server --test real_engine -- --ignored --nocapture --test-threads=1
 
-check: lint formatcheck audit trivy
+check: lint formatcheck audit trivy licenses
 
 # The second clippy call covers the code that the fake engine of the tests replaces.
 lint:
@@ -65,6 +65,10 @@ formatcheck:
 # Dependency vulnerabilities from the RustSec advisory database. Warnings do not fail the build.
 audit:
 	cargo audit
+
+# Licenses of all crates in the program, as shipped in the release. Fails on one that is not allowed.
+licenses:
+	scripts/licenses.sh "$(TARGET)/RUST-LICENSES.txt"
 
 # Dependency vulnerabilities and secrets, with the same call as in the sibling repositories.
 trivy:
