@@ -1,7 +1,7 @@
 name: Release
 
-# Runs when a GitHub Release is PUBLISHED, not on a tag: every merge is tagged automatically, and
-# only a deliberate Release may reach Homebrew. See docs/releasing-tts.md.
+# Runs when a GitHub Release is published; the releaser does that with every tag. The files reach
+# Homebrew only by a pull request to the tap. See docs/releasing-tts.md.
 on:
   release:
     types: [published]
