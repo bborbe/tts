@@ -35,6 +35,23 @@ fn ids_hold_the_local_time_and_a_counter() {
 }
 
 #[test]
+fn messages_keep_their_arrival_time_over_a_restart() {
+    let server = Setup::new().text("done", 0.1).start();
+    let before = chrono::Local::now().timestamp();
+    let id = server.say("done");
+    let after = chrono::Local::now().timestamp();
+    server.wait_for(&id, "completed");
+    let shown = server.state()["recent"][0]["accepted_at"].clone();
+    let time = chrono::DateTime::parse_from_rfc3339(shown.as_str().unwrap()).unwrap();
+    assert!((before..=after).contains(&time.timestamp()), "{shown}");
+    assert_eq!(time.offset(), chrono::Local::now().fixed_offset().offset());
+    assert_eq!(time.timestamp_subsec_nanos(), 0);
+
+    let server = server.restart();
+    assert_eq!(server.message(&id)["accepted_at"], shown);
+}
+
+#[test]
 fn history_follows_every_status_change() {
     // Long enough to be seen in every state, even on a slow computer.
     let setup = Setup::new().audio(FakeAudio::new(RATE, 1, 1.0));
@@ -90,6 +107,8 @@ fn unfinished_messages_of_a_crash_become_cancelled() {
     let server = Setup::new().history(&history).start();
     for id in all {
         assert_eq!(server.status(id), "cancelled");
+        // Files of versions up to 0.2.1 have no arrival time.
+        assert_eq!(server.message(id)["accepted_at"], Value::Null);
     }
     eventually("the new states are saved", || {
         let history = server.history();

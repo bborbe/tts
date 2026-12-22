@@ -8,6 +8,12 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - MINOR version when you add functionality in a backwards-compatible manner, and
 - PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: Show on the web page when each message arrived, and add `accepted_at` to the message object of the API
+- feat: Show Replay as an icon button like Jump, both with a tooltip that starts with the name of the action
+- fix: Rebuild the message list on the web page only when it changed, so that a tooltip no longer disappears every 2 seconds
+
 ## v0.2.1
 
 - fix: Wait a few seconds after the last message before the restart after an upgrade, so that its end is not clipped

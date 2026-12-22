@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use chrono::{DateTime, Local};
+use chrono::{DateTime, Local, SecondsFormat};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -45,6 +45,8 @@ pub struct Message {
     pub replay: bool,
     pub audio_file: Option<PathBuf>,
     pub error: Option<String>,
+    /// Absent in history files of versions up to 0.2.1.
+    pub accepted_at: Option<DateTime<Local>>,
     pub completed_at: Option<DateTime<Local>>,
 }
 
@@ -61,6 +63,9 @@ impl Message {
             "sender": self.sender,
             "voice": self.voice,
             "session_id": self.session_id,
+            "accepted_at": self
+                .accepted_at
+                .map(|time| time.to_rfc3339_opts(SecondsFormat::Secs, false)),
             // A string, because clients of the previous server expect one.
             "jump_pane": jump_pane.map(|pane| pane.to_string()),
         })

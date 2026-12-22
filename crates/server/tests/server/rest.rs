@@ -102,12 +102,13 @@ fn a_message_shows_all_fields() {
         "sender": "me", "session_id": "s1",
     }));
     server.wait_for(&id, "completed");
+    let accepted_at = server.message(&id)["accepted_at"].clone();
     assert_eq!(
         server.message(&id),
         json!({
             "message_id": id, "status": "completed", "text": "Hi", "audio_file": null,
             "error": null, "engine": "qwen3", "sender": "me", "voice": "ryan",
-            "session_id": "s1", "jump_pane": null,
+            "session_id": "s1", "accepted_at": accepted_at, "jump_pane": null,
         })
     );
     let spoken = server.engine.spoken.lock()[0].clone();

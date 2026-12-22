@@ -81,32 +81,27 @@
        top margin would push it off the card's padding. Zero it for row buttons. */
     .controls { display: flex; gap: 8px; margin-bottom: 12px; }
     .controls button { margin-top: 0; }
-    button.replay {
+    /* Jump is drawn only on a row whose session resolves a pane, so its presence
+       is itself the signal that a jump is possible. */
+    .history-actions { display: flex; gap: 6px; margin-left: auto; }
+    button.icon {
+      display: flex;
+      align-items: center;
+      justify-content: center;
       margin-top: 0;
-      margin-left: auto;
-      padding: 3px 10px;
-      font-size: 12px;
-      font-weight: 500;
-      background: var(--border);
-      color: var(--text);
-    }
-    /* Drawn only on a row whose session resolves a pane, so its presence is
-       itself the signal that a jump is possible. */
-    button.jump {
-      margin-top: 0;
-      margin-left: auto;
       padding: 0;
-      width: 20px;
-      height: 20px;
+      width: 22px;
+      height: 22px;
       border-radius: 50%;
-      font-size: 12px;
-      line-height: 1;
       background: var(--border);
       color: var(--text);
     }
-    /* When the row also carries a Replay button the jump keeps the group right
-       and Replay sits beside it, rather than the two splitting the free space. */
-    button.jump + button.replay { margin-left: 6px; }
+    button.icon:hover { background: var(--accent); }
+    button.icon svg {
+      width: 12px; height: 12px;
+      fill: none; stroke: currentColor; stroke-width: 2;
+      stroke-linecap: round; stroke-linejoin: round;
+    }
     .history-item {
       padding: 10px 0;
       border-bottom: 1px solid var(--border);
@@ -238,6 +233,30 @@
       cancelled: "cancelled",
     };
 
+    const ICON_JUMP = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M5.5 4H12v6.5"/></svg>';
+    const ICON_REPLAY = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.6-3.7L3 5.8M3 2.5v3.3h3.3"/></svg>';
+
+    function iconButton(action, id, label, icon, index) {
+      return '<button class="icon ' + action + '" data-id="' + escapeAttr(id) + '"' +
+        (index !== undefined ? ' data-i="' + index + '"' : "") +
+        ' title="' + label + '" aria-label="' + label + '">' + icon + "</button>";
+    }
+
+    // The time of day; a message that did not arrive today gets its date, too.
+    function arrival(acceptedAt) {
+      if (!acceptedAt) return "";
+      const time = new Date(acceptedAt);
+      const two = (n) => String(n).padStart(2, "0");
+      const day = (d) => d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate());
+      const clock = two(time.getHours()) + ":" + two(time.getMinutes()) + ":" + two(time.getSeconds());
+      const full = day(time) + " " + clock;
+      return '<time datetime="' + escapeAttr(acceptedAt) + '" title="Arrived ' + full + '">' +
+        (day(time) === day(new Date()) ? clock : full) + "</time>";
+    }
+
+    // The list as it was last drawn, see render().
+    let drawn = null;
+
     function renderRow(m, replayIndex) {
       const label = STATE_LABEL[m.status] || m.status;
       const badge = '<span class="badge ' + (label === "played" ? "completed" : label) + '">' + label + "</span>";
@@ -246,17 +265,18 @@
       // row would otherwise wrap, and the name is the attribution this row exists for.
       const sender = '<span class="history-sender" title="' + escapeAttr(senderName) + '"> · ' + escapeHtml(senderName) + "</span>";
       const replay = replayIndex !== undefined
-        ? '<button class="replay" data-i="' + replayIndex + '" title="Speak this message again">Replay</button>'
+        ? iconButton("replay", m.message_id, "Replay: speak this message again", ICON_REPLAY, replayIndex)
         : "";
       // Rendered iff the server resolved a pane for this row's session. A row
       // whose session is gone, or live with no WezTerm pane, carries no control
       // at all — a disabled button would invite a click that cannot work.
       const jump = m.jump_pane != null
-        ? '<button class="jump" data-id="' + escapeAttr(m.message_id) + '" title="Jump to the session that spoke this">↗</button>'
+        ? iconButton("jump", m.message_id, "Jump: show the session that spoke this", ICON_JUMP)
         : "";
       return (
         '<div class="history-item">' +
-          '<div class="history-meta">' + badge + "<span>" + (m.engine || "") + "</span>" + sender + jump + replay +
+          '<div class="history-meta">' + badge + arrival(m.accepted_at) + "<span>" + escapeHtml(m.engine || "") + "</span>" + sender +
+            '<span class="history-actions">' + jump + replay + "</span>" +
           "</div>" +
           '<div class="history-text">' + escapeHtml(m.text) + "</div>" +
         "</div>"
@@ -299,6 +319,7 @@
       $("skip-all").disabled = !playing && !paused && pending.length === 0;
       if (pending.length === 0 && recent.length === 0 && !cur) {
         history.innerHTML = '<div class="empty">No messages yet.</div>';
+        drawn = null;
         return;
       }
       // Queued messages first (oldest queued on top), then the current message,
@@ -307,7 +328,12 @@
       const rows = pending.map((m) => renderRow(m));
       if (cur) rows.push(renderRow(cur));
       rows.push(...recent.map((m, i) => renderRow(m, i)));
-      history.innerHTML = rows.join("");
+      // Replacing a button under the pointer closes its tooltip, so an unchanged
+      // list is left alone. The ids in the rows make any other message a change.
+      const html = rows.join("");
+      if (html === drawn) return;
+      drawn = html;
+      history.innerHTML = html;
       // Bound by index into the recent payload we just rendered, so the exact
       // text / voice / engine that produced this entry is replayed — not a
       // re-derived guess, and not whatever the defaults happen to be at replay

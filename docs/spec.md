@@ -49,7 +49,7 @@ Paths accept a leading `~`. Relative paths resolve against the directory of the 
 
 ## 3. Messages
 
-A message has: id, status, text, engine, voice, instruct, sender, session id, replay flag, audio file, error, completion time.
+A message has: id, status, text, engine, voice, instruct, sender, session id, replay flag, audio file, error, arrival time, completion time.
 
 Id: `msg_<YYYYMMDD>_<HHMMSS>_<NNN>` in local time, where `NNN` is a counter that is unique within the process (at least three digits).
 
@@ -77,7 +77,7 @@ JSON in and out. Unknown request fields are ignored. Unknown paths and wrong met
 
 ### Message object
 
-`{"message_id", "status", "text", "audio_file", "error", "engine", "sender", "voice", "session_id", "jump_pane"}`. All keys are always present; unknown values are `null`. `audio_file` is an absolute path. `jump_pane` is a string with the pane id, for example `"24"`. It is only resolved by `GET /state`; elsewhere it is `null`.
+`{"message_id", "status", "text", "audio_file", "error", "engine", "sender", "voice", "session_id", "accepted_at", "jump_pane"}`. All keys are always present; unknown values are `null`. `audio_file` is an absolute path. `accepted_at` is the time the server accepted the message, in RFC 3339 with the local offset and whole seconds, for example `"2026-12-22T15:54:48+01:00"`; it is `null` for messages from a history file that does not have it yet. `jump_pane` is a string with the pane id, for example `"24"`. It is only resolved by `GET /state`; elsewhere it is `null`.
 
 Every request, to any path, needs a known `Host`: `127.0.0.1`, `localhost`, `[::1]` or the configured `host`, each with any port. If `host` is `0.0.0.0` or `::`, every IP address is known, too, but no other name. Anything else gets 421 `Invalid Host header`, so that a foreign web page cannot read messages by pointing its own name to this computer.
 
@@ -86,6 +86,8 @@ Every `POST` with an `Origin` header that is neither `127.0.0.1`, `localhost` or
 ### 5.1 `GET /`
 
 The web page `web/index.html`, compiled into the binary, as `text/html; charset=utf-8`. Its last row shows the version, the commit and the commit time of 5.11. The server fills them in, escaped for HTML, so the page needs no request for them.
+
+Each message in the list shows its arrival time: the time of day, with the date in front if it was not today. Jump and Replay are icon buttons of the same size, each with a tooltip that starts with its name.
 
 ### 5.2 `GET /health`
 
