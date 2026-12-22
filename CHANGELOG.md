@@ -8,9 +8,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - MINOR version when you add functionality in a backwards-compatible manner, and
 - PATCH version when you make backwards-compatible bug fixes.
 
-## v0.1.0
+## Unreleased
 
-- feat: Add the local speech server for macOS — Qwen3-TTS on Apple MLX, REST and MCP, message queue with pause, resume, skip and cancel, loudness normalization, lowering of other applications, web page with version row
 - feat: Start through a symbolic link, as Homebrew installs the program
 - feat: Stop when idle after an upgrade, so that launchd starts the new version; a message that arrives while the server stops gets 503
 - feat: Take the version from `TTS_VERSION` or the git tag instead of the package
@@ -19,4 +18,9 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - fix: Treat an audio device that opens but does not play as missing, and open a failing one at most once per second
 - fix: Read a long run of dashes in linear time
 - fix: Escape and shorten request values in the log
+- feat: Release build for Homebrew: archive with program, GPU kernels and licenses, and the cask
+
+## v0.1.0
+
+- feat: Add the local speech server for macOS — Qwen3-TTS on Apple MLX, REST and MCP, message queue with pause, resume, skip and cancel, loudness normalization, lowering of other applications, web page with version row
 - chore: Add CI on macOS, `make precommit` with dependency audit and secret scan, and the maintainer bot configuration
