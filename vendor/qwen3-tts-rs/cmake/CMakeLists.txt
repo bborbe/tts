@@ -9,6 +9,17 @@
 cmake_minimum_required(VERSION 3.25)
 project(tts-mlx LANGUAGES C CXX)
 
+set(MLX_C_BUILD_EXAMPLES OFF)
+
+# On Linux, MLX comes with its CUDA kernels from the official Python package; build.rs sets MLX_DIR.
+# So neither the CUDA compiler nor its headers are needed.
+if(NOT APPLE)
+  set(MLX_C_USE_SYSTEM_MLX ON)
+  find_package(MLX 0.30.6 EXACT REQUIRED CONFIG)
+  add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../mlx-c mlx-c)
+  return()
+endif()
+
 include(FetchContent)
 
 # FetchContent uses the first declaration of a name, so this one replaces the one in mlx-c.
@@ -21,7 +32,6 @@ FetchContent_Declare(
     mlx/backend/metal/kernels/CMakeLists.txt
   UPDATE_DISCONNECTED ON)
 
-set(MLX_C_BUILD_EXAMPLES OFF)
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../mlx-c mlx-c)
 
 # MLX asks the Metal compiler for its version and silently leaves out the fast code for the M5 GPU

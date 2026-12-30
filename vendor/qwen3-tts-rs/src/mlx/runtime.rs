@@ -126,10 +126,14 @@ impl Drop for Session {
 fn init() -> Result<()> {
     set_error_handler();
     let mut available = false;
+    #[cfg(target_os = "macos")]
     // SAFETY: `available` outlives the call.
     check(unsafe { ffi::mlx_metal_is_available(&mut available) })?;
+    #[cfg(not(target_os = "macos"))]
+    // SAFETY: `available` outlives the call.
+    check(unsafe { ffi::mlx_cuda_is_available(&mut available) })?;
     if !available {
-        return Err(Error::Mlx("no Metal GPU available".into()));
+        return Err(Error::Mlx("no GPU available".into()));
     }
     // Opens the device and loads the kernel library, so a problem with either is reported here.
     if gpu().ctx.is_null() {

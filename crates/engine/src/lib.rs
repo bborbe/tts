@@ -14,6 +14,7 @@ use std::ops::ControlFlow;
 use std::path::Path;
 use std::time::Instant;
 
+#[cfg(target_os = "macos")]
 mod metallib;
 mod tokenizer;
 use tokenizer::TextTokenizer;
@@ -65,6 +66,7 @@ impl EngineLoader for Qwen3Loader {
         let markers = Markers::new(&tokenizer, &config)?;
         let info = model_info(&config);
         let frame_rate = info.sample_rate as f32 / config.speech.decode_upsample_rate.max(1) as f32;
+        #[cfg(target_os = "macos")]
         metallib::check()?;
         let voice = info.voices.first();
         let voice = voice.ok_or_else(|| EngineError::Load("the model has no voices".into()))?;

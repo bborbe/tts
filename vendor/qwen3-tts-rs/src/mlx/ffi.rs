@@ -91,8 +91,11 @@ extern "C" {
         dtor: Option<unsafe extern "C" fn(*mut c_void)>,
     );
 
-    // metal.h, stream.h, memory.h
+    // metal.h, cuda.h, stream.h, memory.h
+    #[cfg(target_os = "macos")]
     pub fn mlx_metal_is_available(res: *mut bool) -> c_int;
+    #[cfg(not(target_os = "macos"))]
+    pub fn mlx_cuda_is_available(res: *mut bool) -> c_int;
     pub fn mlx_default_gpu_stream_new() -> mlx_stream;
     pub fn mlx_default_cpu_stream_new() -> mlx_stream;
     pub fn mlx_stream_free(stream: mlx_stream) -> c_int;

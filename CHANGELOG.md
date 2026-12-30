@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - MINOR version when you add functionality in a backwards-compatible manner, and
 - PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: Build the speech engine on Linux with an NVIDIA GPU, linked against the official MLX package with CUDA; only unquantized models work there, and the server is not ported yet
+
 ## v0.3.0
 
 - feat: Show on the web page when each message arrived, and add `accepted_at` to the message object of the API
